@@ -9,41 +9,45 @@ import type {
   ServiceCommonServerWithDetails,
 } from '@server/interfaces/api/serviceInterfaces';
 import { getOnlineUserCount } from '@server/lib/onlineUsers';
-import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
-import { isAuthenticated } from '@server/middleware/auth';
 import { Router } from 'express';
 
 const serviceRoutes = Router();
 
-serviceRoutes.get(
-  '/plex/sessions',
-  isAuthenticated(Permission.ADMIN),
-  async (_req, res) => {
-    const owner = await getRepository(User).findOne({
-      where: { id: 1 },
-      select: { id: true, plexToken: true },
-    });
-
-    if (!owner?.plexToken) {
-      return res.json({ sessions: [], connected: false });
-    }
-
-    try {
-      const plex = new PlexAPI({ plexToken: owner.plexToken, timeout: 10000 });
-      return res.json({ sessions: await plex.getSessions(), connected: true });
-    } catch (error) {
-      logger.debug('Unable to retrieve active Plex sessions.', {
-        label: 'Plex API',
-        errorMessage: error.message,
-      });
-      return res.json({ sessions: [], connected: false });
-    }
+const isPlexOwner: Middleware = (req, res, next) => {
+  if (req.user?.id !== 1) {
+    res
+      .status(403)
+      .json({ message: 'Only the owner can access this endpoint.' });
+    return;
   }
-);
+  next();
+};
 
-serviceRoutes.get('/plex/recent-libraries', async (_req, res) => {
+serviceRoutes.get('/plex/sessions', isPlexOwner, async (_req, res) => {
+  const owner = await getRepository(User).findOne({
+    where: { id: 1 },
+    select: { id: true, plexToken: true },
+  });
+
+  if (!owner?.plexToken) {
+    return res.json({ sessions: [], connected: false });
+  }
+
+  try {
+    const plex = new PlexAPI({ plexToken: owner.plexToken, timeout: 10000 });
+    return res.json({ sessions: await plex.getSessions(), connected: true });
+  } catch (error) {
+    logger.debug('Unable to retrieve active Plex sessions.', {
+      label: 'Plex API',
+      errorMessage: error.message,
+    });
+    return res.json({ sessions: [], connected: false });
+  }
+});
+
+serviceRoutes.get('/plex/recent-libraries', isPlexOwner, async (_req, res) => {
   const settings = getSettings();
   const owner = await getRepository(User).findOne({
     where: { id: 1 },

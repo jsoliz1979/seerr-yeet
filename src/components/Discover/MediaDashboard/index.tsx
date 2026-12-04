@@ -238,7 +238,8 @@ const RequestSummary = ({
 const MediaDashboard = ({ user }: { user?: User }) => {
   const { hasPermission } = useUser();
   const { currentSettings } = useSettings();
-  const isOwner = hasPermission(Permission.ADMIN);
+  const isOwner = user?.id === 1;
+  const isAdmin = hasPermission(Permission.ADMIN);
   const currentHour = new Date().getHours();
   const greeting =
     currentHour < 12
@@ -260,11 +261,11 @@ const MediaDashboard = ({ user }: { user?: User }) => {
     user ? `/api/v1/user/${user.id}/pushSubscriptions` : null
   );
   const { data: requestCounts } = useSWR<RequestCounts>(
-    isOwner ? '/api/v1/request/count' : null,
+    isAdmin ? '/api/v1/request/count' : null,
     { refreshInterval: 30000 }
   );
   const { data: failedRequests } = useSWR<RequestResultsResponse>(
-    isOwner ? '/api/v1/request?filter=failed&take=3&sort=modified&skip=0' : null
+    isAdmin ? '/api/v1/request?filter=failed&take=3&sort=modified&skip=0' : null
   );
   const { data: plexSessions, error: plexSessionsError } =
     useSWR<PlexSessionsResponse>(
@@ -391,7 +392,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
 
       {pushSubscriptions &&
         pushSubscriptions.length === 0 &&
-        (currentSettings.enablePushRegistration || isOwner) && (
+        (currentSettings.enablePushRegistration || isAdmin) && (
           <Link
             href={
               currentSettings.enablePushRegistration
@@ -530,7 +531,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
         )}
       </div>
 
-      {isOwner && (
+      {isAdmin && (
         <div className="mt-4 rounded-xl border border-amber-500/25 bg-gray-800/55 p-4 shadow-lg">
           <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div>

@@ -6,7 +6,21 @@ import type Suggestion from '@server/entity/Suggestion';
 import type { PaginatedResponse } from './common';
 
 export interface SuggestionResultsResponse extends PaginatedResponse {
-  results: Suggestion[];
+  results: SuggestionResponse[];
+}
+
+export interface SuggestionResponse extends Pick<
+  Suggestion,
+  | 'id'
+  | 'category'
+  | 'status'
+  | 'message'
+  | 'pageUrl'
+  | 'createdAt'
+  | 'updatedAt'
+> {
+  createdBy: { displayName: string } | null;
+  modifiedBy: { displayName: string } | null;
 }
 
 export interface SuggestionRequestBody {

@@ -6,6 +6,7 @@ import { getRepository } from '@server/datasource';
 import Suggestion from '@server/entity/Suggestion';
 import type {
   SuggestionRequestBody,
+  SuggestionResponse,
   SuggestionResultsResponse,
   SuggestionStatusRequestBody,
 } from '@server/interfaces/api/suggestionInterfaces';
@@ -15,6 +16,26 @@ import { isAuthenticated } from '@server/middleware/auth';
 import { Router } from 'express';
 
 const suggestionRoutes = Router();
+
+const publicAuthor = (user: Suggestion['createdBy']) =>
+  user
+    ? {
+        displayName:
+          user.username || user.plexUsername || user.jellyfinUsername || 'User',
+      }
+    : null;
+
+const toSuggestionResponse = (suggestion: Suggestion): SuggestionResponse => ({
+  id: suggestion.id,
+  category: suggestion.category,
+  status: suggestion.status,
+  message: suggestion.message,
+  pageUrl: suggestion.pageUrl,
+  createdAt: suggestion.createdAt,
+  updatedAt: suggestion.updatedAt,
+  createdBy: publicAuthor(suggestion.createdBy),
+  modifiedBy: publicAuthor(suggestion.modifiedBy),
+});
 
 suggestionRoutes.get('/motd', isAuthenticated(), (_req, res) => {
   const { motdEnabled, motdTitle, motdMessage, motdUpdatedAt } =
@@ -48,7 +69,7 @@ suggestionRoutes.put(
   }
 );
 
-suggestionRoutes.post<never, Suggestion, SuggestionRequestBody>(
+suggestionRoutes.post<never, SuggestionResponse, SuggestionRequestBody>(
   '/',
   isAuthenticated(),
   async (req, res, next) => {
@@ -56,7 +77,8 @@ suggestionRoutes.post<never, Suggestion, SuggestionRequestBody>(
       return next({ status: 401, message: 'You must be signed in.' });
     }
 
-    const message = req.body.message?.trim();
+    const message =
+      typeof req.body.message === 'string' ? req.body.message.trim() : '';
     const validCategories = Object.values(SuggestionCategory).filter(
       (value) => typeof value === 'number'
     );
@@ -75,13 +97,15 @@ suggestionRoutes.post<never, Suggestion, SuggestionRequestBody>(
     const suggestion = new Suggestion({
       category: req.body.category,
       message,
-      pageUrl: req.body.pageUrl?.slice(0, 500) || null,
+      pageUrl:
+        (typeof req.body.pageUrl === 'string' &&
+          req.body.pageUrl.slice(0, 500)) ||
+        null,
       createdBy: req.user,
     });
 
-    return res
-      .status(201)
-      .json(await getRepository(Suggestion).save(suggestion));
+    const saved = await getRepository(Suggestion).save(suggestion);
+    return res.status(201).json(toSuggestionResponse(saved));
   }
 );
 
@@ -121,7 +145,7 @@ suggestionRoutes.get<never, SuggestionResultsResponse>(
         results: count,
         page: Math.floor(skip / pageSize) + 1,
       },
-      results: suggestions,
+      results: suggestions.map(toSuggestionResponse),
     });
   }
 );
@@ -141,7 +165,7 @@ suggestionRoutes.get(
 
 suggestionRoutes.put<
   { suggestionId: string },
-  Suggestion,
+  SuggestionResponse,
   SuggestionStatusRequestBody
 >(
   '/:suggestionId',
@@ -173,7 +197,7 @@ suggestionRoutes.put<
     suggestion.status = req.body.status;
     suggestion.modifiedBy = req.user;
 
-    return res.json(await repository.save(suggestion));
+    return res.json(toSuggestionResponse(await repository.save(suggestion)));
   }
 );
 

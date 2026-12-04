@@ -22,7 +22,7 @@ import {
   ViewColumnsIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
-import type { SortOptions as TMDBSortOptions } from '@server/api/themoviedb';
+import type { MovieSortOptions as TMDBSortOptions } from '@server/api/themoviedb';
 import type { MovieResult } from '@server/models/Search';
 import { useRouter } from 'next/router';
 import { useEffect, useRef, useState } from 'react';

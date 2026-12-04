@@ -1,5 +1,6 @@
 import Slider from '@app/components/Slider';
 import TmdbTitleCard from '@app/components/TitleCard/TmdbTitleCard';
+import { useUser } from '@app/hooks/useUser';
 import { ArrowRightCircleIcon } from '@heroicons/react/24/outline';
 import useSWR from 'swr';
 
@@ -16,12 +17,14 @@ interface RecentPlexLibrariesResponse {
 }
 
 const PlexLibraryRows = () => {
+  const { user } = useUser();
+  const isOwner = user?.id === 1;
   const { data, error } = useSWR<RecentPlexLibrariesResponse>(
-    '/api/v1/service/plex/recent-libraries',
+    isOwner ? '/api/v1/service/plex/recent-libraries' : null,
     { revalidateOnMount: true, errorRetryCount: 2 }
   );
 
-  if (error) {
+  if (!isOwner || error) {
     return null;
   }
 
