@@ -73,13 +73,15 @@ mkdir "$stage/backup" "$stage/smoke"
 docker cp -a "$production:/app/config/." "$stage/backup/"
 test -s "$stage/backup/db/db.sqlite3"
 cp -a "$stage/backup/." "$stage/smoke/"
+# The image runs as node (1000:1000); leave the rollback backup unchanged.
+chown -R 1000:1000 "$stage/smoke"
 printf 'Config and database backup: %s/backup\n' "$stage"
 
 wait_for_status() {
   local container=$1 attempt
   for ((attempt=0; attempt<30; ++attempt)); do
     if docker exec "$container" node -e '
-      fetch("http://127.0.0.1:5055/api/v1/status", {signal: AbortSignal.timeout(2000)})
+      fetch("http://127.0.0.1:5055/api/v1/status?checkUpdateAvailable=false", {signal: AbortSignal.timeout(2000)})
         .then(r => { if (!r.ok) process.exitCode = 1; })
         .catch(() => { process.exitCode = 1; });
     ' >/dev/null 2>&1; then
