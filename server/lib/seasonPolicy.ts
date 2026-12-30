@@ -2,7 +2,7 @@ import PlexAPI from '@server/api/plexapi';
 import PlexTvAPI from '@server/api/plextv';
 import TheMovieDb from '@server/api/themoviedb';
 import type { TmdbTvDetails } from '@server/api/themoviedb/interfaces';
-import { MediaRequestStatus } from '@server/constants/media';
+import { MediaRequestStatus, MediaStatus } from '@server/constants/media';
 import { MediaServerType } from '@server/constants/server';
 import { getRepository } from '@server/datasource';
 import type Media from '@server/entity/Media';
@@ -33,6 +33,9 @@ export async function seasonBlockReason(
   excludeId?: number,
   show?: Pick<TmdbTvDetails, 'seasons'>
 ): Promise<string | undefined> {
+  const librarySeasons = new Map(
+    (media.seasons ?? []).map((season) => [season.seasonNumber, season])
+  );
   const required = new Set<number>();
   for (const request of media.requests ?? []) {
     if (
@@ -45,7 +48,23 @@ export async function seasonBlockReason(
     if (request.status === MediaRequestStatus.PENDING) {
       return 'You already have a pending request for this series. Edit or cancel it first.';
     }
-    for (const season of request.seasons) required.add(season.seasonNumber);
+    const statusKey = request.is4k ? 'status4k' : 'status';
+    for (const season of request.seasons) {
+      // A replacement download can still have the old DELETED library flag
+      // until Plex sees files. Only exempt finished requests or finished
+      // seasons within an older multi-season request.
+      const finished =
+        request.status === MediaRequestStatus.COMPLETED ||
+        season.status === MediaRequestStatus.COMPLETED;
+      if (
+        finished &&
+        librarySeasons.get(season.seasonNumber)?.[statusKey] ===
+          MediaStatus.DELETED
+      ) {
+        continue;
+      }
+      required.add(season.seasonNumber);
+    }
   }
   if (!required.size) return;
 

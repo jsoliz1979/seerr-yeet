@@ -500,6 +500,88 @@ describe('TV season watch requirement', () => {
       .expect(201);
   });
 
+  it('allows a new season when the only previous season was deleted, even without a Plex key', async () => {
+    const owner = await seedUser('demo@seerr.dev');
+    const previous = await seedTvRequest(owner, [1]);
+    previous.status = MediaRequestStatus.COMPLETED;
+    await getRepository(MediaRequest).save(previous);
+    await seedMediaSeasons(67890, [
+      { seasonNumber: 1, status: MediaStatus.DELETED },
+    ]);
+
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    assert.equal((await agent.get(path).expect(200)).body.reason, null);
+    const next = await agent
+      .post('/request')
+      .send({ ...body, seasons: [2] })
+      .expect(201);
+    assert.match((await agent.get(path)).body.reason, /pending/);
+    await agent
+      .put('/request/' + next.body.id)
+      .send({ ...body, seasons: [3] })
+      .expect(200);
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    await admin.post('/request/' + next.body.id + '/approve').expect(200);
+    await agent
+      .post('/request')
+      .send({ ...body, seasons: [4] })
+      .expect(400);
+  });
+
+  it('drops a completed deleted season from an approved bulk request but keeps unfinished seasons', async () => {
+    const owner = await seedUser('demo@seerr.dev');
+    const past = await seedTvRequest(owner, [1, 2]);
+    past.status = MediaRequestStatus.APPROVED;
+    await getRepository(MediaRequest).save(past);
+    await seedMediaSeasons(67890, [
+      { seasonNumber: 1, status: MediaStatus.DELETED },
+      { seasonNumber: 2, status: MediaStatus.DELETED },
+    ]);
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const seasons = getRepository(SeasonRequest);
+    await seasons.update(past.seasons[0].id, {
+      status: MediaRequestStatus.COMPLETED,
+    });
+    await agent
+      .post('/request')
+      .send({ ...body, seasons: [3] })
+      .expect(400);
+    await seasons.update(past.seasons[1].id, {
+      status: MediaRequestStatus.COMPLETED,
+    });
+    await agent
+      .post('/request')
+      .send({ ...body, seasons: [3] })
+      .expect(201);
+  });
+
+  it('uses the requested quality and keeps a new request for a deleted season active', async () => {
+    const owner = await seedUser('demo@seerr.dev');
+    const previous = await seedTvRequest(owner, [1]);
+    previous.status = MediaRequestStatus.COMPLETED;
+    previous.is4k = true;
+    await getRepository(MediaRequest).save(previous);
+    const media = await seedMediaSeasons(67890, [
+      { seasonNumber: 1, status: MediaStatus.DELETED },
+    ]);
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const next = () => agent.post('/request').send({ ...body, seasons: [2] });
+    await next().expect(400);
+    media.seasons[0].status4k = MediaStatus.DELETED;
+    await getRepository(Media).save(media);
+    assert.equal((await agent.get(path).expect(200)).body.reason, null);
+
+    const replacement = await agent
+      .post('/request')
+      .send({ ...body, seasons: [1] })
+      .expect(201);
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    await admin
+      .post('/request/' + replacement.body.id + '/approve')
+      .expect(200);
+    await next().expect(400);
+  });
+
   it('requires every distinct episode from the owner, including previous watchlist requests', async (t) => {
     const settings = getSettings();
     const previous = [
@@ -516,10 +598,15 @@ describe('TV season watch requirement', () => {
     await getRepository(User).save(owner);
     const other = await seedUser('admin@seerr.dev');
     await seedTvRequest(other, [1]);
-    const past = await seedTvRequest(owner, [3]);
+    // An old bulk request includes a deleted season and one still in Plex.
+    const past = await seedTvRequest(owner, [2, 3]);
     past.status = MediaRequestStatus.COMPLETED;
     past.isAutoRequest = true;
     await getRepository(MediaRequest).save(past);
+    await seedMediaSeasons(67890, [
+      { seasonNumber: 2, status: MediaStatus.DELETED },
+      { seasonNumber: 3, status: MediaStatus.AVAILABLE },
+    ]);
     await getRepository(Media).update(past.media.id, { ratingKey: '123' });
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const next = () => agent.post('/request').send({ ...body, seasons: [4] });
