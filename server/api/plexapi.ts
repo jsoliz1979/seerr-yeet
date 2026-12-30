@@ -304,6 +304,23 @@ class PlexAPI extends ExternalAPI {
     return response.MediaContainer.Metadata[0];
   }
 
+  public async getShowEpisodes(key: string) {
+    const response = await this.get<{
+      MediaContainer: {
+        Metadata?: {
+          type: string;
+          grandparentRatingKey: string;
+          parentIndex: number;
+          index: number;
+          viewCount?: number;
+        }[];
+      };
+    }>(`/library/metadata/${key}/allLeaves`, { maxRedirects: 0 });
+    return (response.MediaContainer.Metadata ?? []).filter(
+      (episode) => episode.grandparentRatingKey === key
+    );
+  }
+
   public async getChildrenMetadata(key: string): Promise<PlexMetadata[]> {
     const response = await this.get<PlexMetadataResponse>(
       `/library/metadata/${key}/children`

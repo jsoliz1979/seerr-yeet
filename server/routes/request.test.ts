@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { before, beforeEach, describe, it, mock } from 'node:test';
 
+import PlexAPI from '@server/api/plexapi';
+import PlexTvAPI from '@server/api/plextv';
+import SonarrAPI from '@server/api/servarr/sonarr';
 import TheMovieDb from '@server/api/themoviedb';
 import type {
   TmdbMovieDetails,
@@ -11,6 +14,7 @@ import {
   MediaStatus,
   MediaType,
 } from '@server/constants/media';
+import { MediaServerType } from '@server/constants/server';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
@@ -69,6 +73,17 @@ Object.defineProperty(TheMovieDb.prototype, 'getTvShow', {
   configurable: true,
 });
 
+Object.defineProperty(TheMovieDb.prototype, 'getTvSeason', {
+  get() {
+    return async ({ seasonNumber }: { seasonNumber: number }) => ({
+      season_number: seasonNumber,
+      episodes: [1, 3].map((episode_number) => ({ episode_number })),
+    });
+  },
+  set() {},
+  configurable: true,
+});
+
 function fakeTmdbMovie(tmdbId: number): TmdbMovieDetails {
   return {
     id: tmdbId,
@@ -85,6 +100,10 @@ function fakeTmdbShow(tmdbId: number): TmdbTvDetails {
     genres: [],
     original_language: 'en',
     keywords: { results: [] },
+    seasons: [1, 2, 3, 4, 5].map((season_number) => ({
+      season_number,
+      episode_count: 2,
+    })),
     external_ids: {},
   } as unknown as TmdbTvDetails;
 }
@@ -431,38 +450,195 @@ async function seedTvRequest(
   );
 }
 
-describe('PUT /request/:requestId (tv)', () => {
-  it('does not add a season held by another request', async () => {
-    const requestRepo = getRepository(MediaRequest);
+describe('TV season watch requirement', () => {
+  const path = '/request/season-access/67890';
+  const body = { mediaType: MediaType.TV, mediaId: 67890 };
+  beforeEach(() => {
+    getSettings().sonarr = [];
+  });
 
-    const owner = await seedUser('admin@seerr.dev');
-    const otherUser = await seedUser('demo@seerr.dev');
+  it('rejects all, bulk, invalid and missing seasons before any write', async () => {
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    for (const seasons of [
+      'all',
+      [1, 2],
+      [1, 1],
+      [],
+      [-1],
+      [1.5],
+      [99],
+      undefined,
+    ]) {
+      await admin
+        .post('/request')
+        .send({ ...body, seasons, ignoreQuota: true })
+        .expect(400);
+    }
+    assert.equal(await getRepository(MediaRequest).count(), 0);
+  });
 
-    const mediaRequest = await seedTvRequest(owner, [1, 2]);
-    const otherRequest = await seedTvRequest(otherUser, [3]);
-
-    const agent = await loginAs('admin@seerr.dev', 'test1234');
-    const res = await agent.put(`/request/${mediaRequest.id}`).send({
-      mediaType: MediaType.TV,
-      seasons: [1, 2, 3],
+  it('serializes rapid requests across qualities, without blocking other people or shows', async () => {
+    await seedUser('demo@seerr.dev', {
+      permissions: Permission.REQUEST | Permission.REQUEST_4K,
     });
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const responses = await Promise.all([
+      agent.post('/request').send({ ...body, seasons: [3] }),
+      agent.post('/request').send({ ...body, seasons: [4], is4k: true }),
+    ]);
+    assert.deepStrictEqual(responses.map((r) => r.status).sort(), [201, 400]);
+    assert.match((await agent.get(path)).body.reason, /pending/);
+    await agent
+      .post('/request')
+      .send({ ...body, mediaId: 67891, seasons: [2] })
+      .expect(201);
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    assert.equal((await admin.get(path)).body.reason, null);
+    await admin
+      .post('/request')
+      .send({ ...body, seasons: [5] })
+      .expect(201);
+  });
 
-    assert.strictEqual(res.status, 200);
-
-    const saved = await requestRepo.findOneOrFail({
-      where: { id: mediaRequest.id },
+  it('requires every distinct episode from the owner, including previous watchlist requests', async (t) => {
+    const settings = getSettings();
+    const previous = [
+      settings.main.mediaServerType,
+      settings.plex.machineId,
+    ] as const;
+    settings.main.mediaServerType = MediaServerType.PLEX;
+    settings.plex.machineId = 'local-test';
+    t.after(() => {
+      [settings.main.mediaServerType, settings.plex.machineId] = previous;
     });
-    assert.deepStrictEqual(
-      saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2]
+    const owner = await seedUser('demo@seerr.dev');
+    owner.plexId = 45;
+    await getRepository(User).save(owner);
+    const other = await seedUser('admin@seerr.dev');
+    await seedTvRequest(other, [1]);
+    const past = await seedTvRequest(owner, [3]);
+    past.status = MediaRequestStatus.COMPLETED;
+    past.isAutoRequest = true;
+    await getRepository(MediaRequest).save(past);
+    await getRepository(Media).update(past.media.id, { ratingKey: '123' });
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const next = () => agent.post('/request').send({ ...body, seasons: [4] });
+    let accountId = 77;
+    t.mock.method(PlexTvAPI.prototype, 'getUser', async () => ({
+      id: accountId,
+    }));
+    t.mock.method(PlexTvAPI.prototype, 'getDevices', async () => [
+      {
+        clientIdentifier: 'local-test',
+        provides: ['server'],
+        accessToken: 'shared-test',
+      },
+    ]);
+    t.mock.method(PlexAPI.prototype, 'getStatus', async () => ({
+      MediaContainer: { machineIdentifier: 'local-test' },
+    }));
+    let watched = false;
+    const episodes = t.mock.method(
+      PlexAPI.prototype,
+      'getShowEpisodes',
+      async function (this: PlexAPI) {
+        assert.equal(
+          (
+            this as unknown as {
+              axios: { defaults: { headers: Record<string, string> } };
+            }
+          ).axios.defaults.headers['X-Plex-Token'],
+          'shared-test'
+        );
+        return [1, 1, 2, 3, 99].map((index) => ({
+          type: 'episode',
+          parentIndex: 3,
+          index,
+          viewCount: index === 3 && !watched ? 0 : 1,
+        }));
+      }
     );
+    await next().expect(400);
+    assert.equal(episodes.mock.callCount(), 0);
+    accountId = 45;
+    const access = await agent.get(path).expect(200);
+    assert.match(access.body.reason, /Season 3.*1 of 2/);
+    assert.match(access.headers['cache-control'], /no-store/);
+    await next().expect(400);
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    const delegated = await admin
+      .post('/request')
+      .send({ ...body, userId: owner.id, seasons: [4] })
+      .expect(400);
+    assert.doesNotMatch(delegated.body.message, /1 of 2|Season 3/);
+    watched = true;
+    assert.equal((await agent.get(path)).body.reason, null);
+    await next().expect(201);
+  });
 
-    const otherSaved = await requestRepo.findOneOrFail({
-      where: { id: otherRequest.id },
+  it('completes a newly available show without dispatching a pending request', async (t) => {
+    const owner = await seedUser('demo@seerr.dev');
+    const pending = await seedTvRequest(owner, [3]);
+    const dispatch = t.mock.method(
+      SonarrAPI.prototype,
+      'addSeries',
+      async () => {
+        throw new Error('Unexpected dispatch');
+      }
+    );
+    configureSonarr([{ id: 1, isDefault: true }]);
+    const media = await seedTvMedia(67890);
+    media.status = MediaStatus.AVAILABLE;
+    await getRepository(Media).save(media);
+    const saved = await getRepository(MediaRequest).findOneOrFail({
+      where: { id: pending.id },
+    });
+    assert.equal(saved.status, MediaRequestStatus.COMPLETED);
+    assert.equal(saved.seasons[0].status, MediaRequestStatus.COMPLETED);
+    assert.equal(dispatch.mock.callCount(), 0);
+  });
+
+  it('blocks reassignment, approval and retry against an unwatched season', async () => {
+    const owner = await seedUser('demo@seerr.dev');
+    const admin = await seedUser('admin@seerr.dev');
+    const past = await seedTvRequest(owner, [2]);
+    past.status = MediaRequestStatus.COMPLETED;
+    await getRepository(MediaRequest).save(past);
+    const pending = await seedTvRequest(admin, [3]);
+    const agent = await loginAs('admin@seerr.dev', 'test1234');
+    await agent
+      .put('/request/' + pending.id)
+      .send({ ...body, seasons: [3], userId: owner.id })
+      .expect(400);
+    const legacy = await seedTvRequest(owner, [4]);
+    await agent.post('/request/' + legacy.id + '/approve').expect(400);
+    legacy.status = MediaRequestStatus.FAILED;
+    await getRepository(MediaRequest).save(legacy);
+    await agent.post('/request/' + legacy.id + '/retry').expect(400);
+  });
+});
+
+describe('PUT /request/:requestId (tv)', () => {
+  it('blocks bulk edits even for managers, but permits reducing legacy requests', async () => {
+    const owner = await seedUser('admin@seerr.dev');
+    const pending = await seedTvRequest(owner, [1, 2]);
+    const agent = await loginAs('admin@seerr.dev', 'test1234');
+    const path = '/request/' + pending.id;
+    await agent.post(path + '/approve').expect(400);
+    await agent
+      .put(path)
+      .send({ mediaType: MediaType.TV, seasons: [1, 2, 3] })
+      .expect(400);
+    await agent
+      .put(path)
+      .send({ mediaType: MediaType.TV, seasons: [2] })
+      .expect(200);
+    const saved = await getRepository(MediaRequest).findOneOrFail({
+      where: { id: pending.id },
     });
     assert.deepStrictEqual(
-      otherSaved.seasons.map((s) => s.seasonNumber),
-      [3]
+      saved.seasons.map((s) => s.seasonNumber),
+      [2]
     );
   });
 
@@ -481,14 +657,16 @@ describe('PUT /request/:requestId (tv)', () => {
     const [adminRes, friendRes] = await Promise.all([
       admin
         .put(`/request/${mediaRequest.id}`)
-        .send({ mediaType: MediaType.TV, seasons: [1, 2] }),
+        .send({ mediaType: MediaType.TV, seasons: [2] }),
       friend
         .put(`/request/${otherRequest.id}`)
-        .send({ mediaType: MediaType.TV, seasons: [3, 2] }),
+        .send({ mediaType: MediaType.TV, seasons: [2] }),
     ]);
 
-    assert.strictEqual(adminRes.status, 200);
-    assert.strictEqual(friendRes.status, 200);
+    assert.deepStrictEqual(
+      [adminRes.status, friendRes.status].sort(),
+      [200, 202]
+    );
 
     const saved = await requestRepo.findOneOrFail({
       where: { id: mediaRequest.id },
@@ -502,12 +680,7 @@ describe('PUT /request/:requestId (tv)', () => {
     );
     assert.strictEqual(holders.length, 1);
 
-    assert.deepStrictEqual(
-      [...saved.seasons, ...otherSaved.seasons]
-        .map((s) => s.seasonNumber)
-        .sort((a, b) => a - b),
-      [1, 2, 3]
-    );
+    assert.strictEqual(saved.seasons.length + otherSaved.seasons.length, 2);
   });
 });
 
@@ -523,17 +696,17 @@ describe('PUT /request/:requestId (season availability)', () => {
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2, 3],
+      seasons: [2],
     });
 
-    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.status, 202);
 
     const saved = await requestRepo.findOneOrFail({
       where: { id: mediaRequest.id },
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 3]
+      [1]
     );
   });
 
@@ -553,12 +726,12 @@ describe('PUT /request/:requestId (season availability)', () => {
     assert.strictEqual(res.status, 202);
   });
 
-  it('keeps the seasons it already holds once they are available', async () => {
+  it('keeps the season it already holds once available', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', {
       permissions: Permission.REQUEST | Permission.REQUEST_ADVANCED,
     });
-    const mediaRequest = await seedTvRequest(owner, [1, 2]);
+    const mediaRequest = await seedTvRequest(owner, [1]);
     await seedMediaSeasons(67890, [
       { seasonNumber: 1, status: MediaStatus.AVAILABLE },
       { seasonNumber: 2, status: MediaStatus.PROCESSING },
@@ -567,7 +740,7 @@ describe('PUT /request/:requestId (season availability)', () => {
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2],
+      seasons: [1],
       serverId: 3,
     });
 
@@ -578,12 +751,12 @@ describe('PUT /request/:requestId (season availability)', () => {
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2]
+      [1]
     );
     assert.strictEqual(saved.serverId, 3);
   });
 
-  it('does not charge quota for a season the media already has', async () => {
+  it('rejects extra seasons before filtering available episodes', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 1 });
     const mediaRequest = await seedTvRequest(owner, [1]);
@@ -597,7 +770,7 @@ describe('PUT /request/:requestId (season availability)', () => {
       seasons: [1, 2],
     });
 
-    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.status, 400);
 
     const saved = await requestRepo.findOneOrFail({
       where: { id: mediaRequest.id },
@@ -610,7 +783,7 @@ describe('PUT /request/:requestId (season availability)', () => {
 });
 
 describe('PUT /request/:requestId (quota)', () => {
-  it('rejects adding seasons beyond the season limit', async () => {
+  it('rejects bulk edits before the quota check', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 2 });
     const mediaRequest = await seedTvRequest(owner, [1, 2]);
@@ -621,7 +794,7 @@ describe('PUT /request/:requestId (quota)', () => {
       seasons: [1, 2, 3],
     });
 
-    assert.strictEqual(res.status, 403);
+    assert.strictEqual(res.status, 400);
 
     const saved = await requestRepo.findOneOrFail({
       where: { id: mediaRequest.id },
@@ -632,20 +805,21 @@ describe('PUT /request/:requestId (quota)', () => {
     );
   });
 
-  it('rejects adding seasons to a request older than the quota window', async () => {
+  it('charges a replacement on an expired request when the quota is full', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', {
-      tvQuotaLimit: 2,
+      tvQuotaLimit: 1,
       tvQuotaDays: 7,
     });
-    const mediaRequest = await seedTvRequest(owner, [1, 2], {
+    await seedTvRequest(owner, [1], { tmdbId: 77777 });
+    const mediaRequest = await seedTvRequest(owner, [1], {
       createdAt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
     });
 
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2, 3],
+      seasons: [3],
     });
 
     assert.strictEqual(res.status, 403);
@@ -655,19 +829,19 @@ describe('PUT /request/:requestId (quota)', () => {
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2]
+      [1]
     );
   });
 
   it('allows swapping seasons at the season limit', async () => {
     const requestRepo = getRepository(MediaRequest);
-    const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 2 });
-    const mediaRequest = await seedTvRequest(owner, [1, 2]);
+    const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 1 });
+    const mediaRequest = await seedTvRequest(owner, [1]);
 
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [3, 4],
+      seasons: [3],
     });
 
     assert.strictEqual(res.status, 200);
@@ -677,7 +851,7 @@ describe('PUT /request/:requestId (quota)', () => {
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [3, 4]
+      [3]
     );
   });
 
@@ -685,12 +859,13 @@ describe('PUT /request/:requestId (quota)', () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('admin@seerr.dev');
     const target = await seedUser('demo@seerr.dev', { tvQuotaLimit: 1 });
-    const mediaRequest = await seedTvRequest(owner, [1, 2]);
+    await seedTvRequest(target, [1], { tmdbId: 77777 });
+    const mediaRequest = await seedTvRequest(owner, [1]);
 
     const agent = await loginAs('admin@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2],
+      seasons: [1],
       userId: target.id,
     });
 
@@ -748,12 +923,12 @@ describe('PUT /request/:requestId (quota)', () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 1 });
     const target = await seedUser('admin@seerr.dev');
-    const mediaRequest = await seedTvRequest(owner, [1, 2]);
+    const mediaRequest = await seedTvRequest(owner, [1]);
 
     const agent = await loginAs('admin@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2],
+      seasons: [1],
       userId: target.id,
     });
 
@@ -765,7 +940,7 @@ describe('PUT /request/:requestId (quota)', () => {
     assert.strictEqual(saved.requestedBy.id, target.id);
   });
 
-  it('allows an edit that exceeds the limit when the request ignores quota', async () => {
+  it('rejects a bulk edit even when the request ignores quota', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 2 });
 
@@ -780,18 +955,18 @@ describe('PUT /request/:requestId (quota)', () => {
       seasons: [1, 2, 3],
     });
 
-    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.status, 400);
 
     const saved = await requestRepo.findOneOrFail({
       where: { id: mediaRequest.id },
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2, 3]
+      [1, 2]
     );
   });
 
-  it('charges only the net increase when an edit both adds and removes', async () => {
+  it('allows reducing a legacy request to one replacement season', async () => {
     const requestRepo = getRepository(MediaRequest);
     const owner = await seedUser('demo@seerr.dev', { tvQuotaLimit: 4 });
     const mediaRequest = await seedTvRequest(owner, [1, 2, 3]);
@@ -799,7 +974,7 @@ describe('PUT /request/:requestId (quota)', () => {
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2, 4, 5],
+      seasons: [4],
     });
 
     assert.strictEqual(res.status, 200);
@@ -809,7 +984,7 @@ describe('PUT /request/:requestId (quota)', () => {
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2, 4, 5]
+      [4]
     );
   });
 });
@@ -858,7 +1033,7 @@ describe('PUT /request/:requestId (advanced options)', () => {
     const agent = await loginAs('demo@seerr.dev', 'test1234');
     const res = await agent.put(`/request/${mediaRequest.id}`).send({
       mediaType: MediaType.TV,
-      seasons: [1, 2],
+      seasons: [2],
       ...tvOptions,
     });
 
@@ -869,7 +1044,7 @@ describe('PUT /request/:requestId (advanced options)', () => {
     });
     assert.deepStrictEqual(
       saved.seasons.map((s) => s.seasonNumber).sort((a, b) => a - b),
-      [1, 2]
+      [2]
     );
     assert.deepStrictEqual(storedOptions(saved), stored);
   });

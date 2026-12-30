@@ -31,11 +31,19 @@ Object.defineProperty(PlexTvAPI.prototype, 'getWatchlist', {
   configurable: true,
 });
 
-let requestCalls: { mediaId: number; mediaType: MediaType }[] = [];
+let requestCalls: {
+  mediaId: number;
+  mediaType: MediaType;
+  seasons?: number[];
+}[] = [];
 
 Object.defineProperty(MediaRequest, 'request', {
-  value: async (body: { mediaId: number; mediaType: MediaType }) => {
-    requestCalls.push({ mediaId: body.mediaId, mediaType: body.mediaType });
+  value: async (body: {
+    mediaId: number;
+    mediaType: MediaType;
+    seasons?: number[];
+  }) => {
+    requestCalls.push(body);
     return {} as MediaRequest;
   },
   writable: true,
@@ -122,6 +130,10 @@ describe('WatchlistSync re-request gating', () => {
 
     await watchlistSync.syncWatchlist();
 
+    assert.deepStrictEqual(
+      requestCalls.find((call) => call.mediaType === MediaType.TV)?.seasons,
+      [1]
+    );
     const requestedArray = requestCalls.map(
       (c) => `${c.mediaType}:${c.mediaId}`
     );

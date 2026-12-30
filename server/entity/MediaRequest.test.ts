@@ -31,7 +31,10 @@ const externalApiGetMock = mock.method(
     return {
       id: tmdbId,
       external_ids: {},
-      seasons: [1, 2, 3].map((season_number) => ({ season_number })),
+      seasons: [1, 2, 3].map((season_number) => ({
+        season_number,
+        episode_count: 2,
+      })),
       // Skips getMovie's localized fallback call
       videos: { results: [{ type: 'Trailer', key: 'trailer' }] },
     };
@@ -149,8 +152,8 @@ describe('MediaRequest.request', () => {
 
     const results = await Promise.allSettled(
       [
-        [requester, [1, 2]],
-        [otherRequester, [2, 3]],
+        [requester, [2]],
+        [otherRequester, [2]],
       ].map(([user, seasons]) =>
         MediaRequest.request(
           {
@@ -164,12 +167,12 @@ describe('MediaRequest.request', () => {
       )
     );
 
-    assert.strictEqual(rejections(results).length, 0);
+    assert.strictEqual(rejections(results).length, 1);
     assert.strictEqual(
       await seasonRequestRepository.count({ where: { seasonNumber: 2 } }),
       1
     );
-    assert.strictEqual(await seasonRequestRepository.count(), 3);
+    assert.strictEqual(await seasonRequestRepository.count(), 1);
   });
 
   it('creates one media row for concurrent 4k and non-4k requests', async () => {

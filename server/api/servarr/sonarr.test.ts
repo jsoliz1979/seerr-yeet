@@ -117,3 +117,78 @@ describe('SonarrAPI getSeriesByTvdbId', () => {
     });
   });
 });
+
+describe('Sonarr season scope', () => {
+  const options = {
+    tvdbid: 9,
+    title: 'Example',
+    profileId: 1,
+    seasons: [3],
+    seasonFolder: true,
+    rootFolderPath: '/tv',
+    seriesType: 'standard' as const,
+    monitored: true,
+    searchNow: true,
+    monitorNewItems: 'none' as const,
+  };
+  it('searches only the requested season and leaves earlier monitoring alone', async (t) => {
+    const api = buildSonarr();
+    const series = {
+      id: 7,
+      seasons: [
+        { seasonNumber: 1, monitored: true },
+        { seasonNumber: 3, monitored: false },
+      ],
+    };
+    t.mock.method(api, 'getSeriesByTvdbId', async () => series);
+    t.mock.method(api, 'getEpisodes', async () => []);
+    t.mock.method(getAxios(api), 'put', async () => ({ data: series }));
+    const post = t.mock.method(getAxios(api), 'post', async () => ({}));
+    await api.addSeries(options);
+    assert.deepEqual(
+      series.seasons.map((s) => s.monitored),
+      [true, true]
+    );
+    assert.deepEqual(
+      post.mock.calls.map((c) => c.arguments),
+      [['/command', { name: 'SeasonSearch', seriesId: 7, seasonNumber: 3 }]]
+    );
+  });
+  it('keeps the request active if the season is monitored but search fails', async (t) => {
+    const api = buildSonarr();
+    const series = { id: 7, seasons: [{ seasonNumber: 3, monitored: false }] };
+    t.mock.method(api, 'getSeriesByTvdbId', async () => series);
+    t.mock.method(api, 'getEpisodes', async () => []);
+    t.mock.method(getAxios(api), 'put', async () => ({ data: series }));
+    t.mock.method(getAxios(api), 'post', async () => {
+      throw new Error('Search failed');
+    });
+    assert.equal((await api.addSeries(options)).id, 7);
+    assert.equal(series.seasons[0].monitored, true);
+  });
+  it('never sends a legacy bulk request and only monitors the chosen season for a new series', async (t) => {
+    const api = buildSonarr();
+    t.mock.method(api, 'getSeriesByTvdbId', async () => ({
+      id: 0,
+      seasons: [1, 2, 3].map((seasonNumber) => ({
+        seasonNumber,
+        monitored: true,
+      })),
+    }));
+    const post = t.mock.method(getAxios(api), 'post', async () => ({
+      data: { id: 7 },
+    }));
+    await assert.rejects(api.addSeries({ ...options, seasons: [1, 2] }));
+    await api.addSeries(options);
+    assert.equal(post.mock.callCount(), 1);
+    const payload = post.mock.calls[0].arguments[1] as {
+      seasons: { monitored: boolean }[];
+      monitorNewItems: string;
+    };
+    assert.deepEqual(
+      payload.seasons.map((s) => s.monitored),
+      [false, false, true]
+    );
+    assert.equal(payload.monitorNewItems, 'none');
+  });
+});

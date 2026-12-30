@@ -9,6 +9,12 @@ import type { MediaRequestBody } from '@server/interfaces/api/requestInterfaces'
 import notificationManager, { Notification } from '@server/lib/notifications';
 import overrideRules from '@server/lib/overrideRules';
 import { Permission } from '@server/lib/permissions';
+import {
+  SeasonPolicyError,
+  checkSeasonRequest,
+  isSingleSeason,
+  singleSeasonMessage,
+} from '@server/lib/seasonPolicy';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { DbAwareColumn, resolveDbType } from '@server/utils/DbColumnHelper';
@@ -139,6 +145,13 @@ export class MediaRequest {
       );
     }
 
+    if (
+      requestBody.mediaType === MediaType.TV &&
+      !isSingleSeason(requestBody.seasons)
+    ) {
+      throw new SeasonPolicyError(singleSeasonMessage);
+    }
+
     const quotas = await requestUser.getQuota();
 
     const canBypassQuota = user.hasPermission(Permission.MANAGE_REQUESTS);
@@ -253,6 +266,8 @@ export class MediaRequest {
         existing.find(
           (r) =>
             r.requestedBy.id === requestUser.id &&
+            (requestBody.mediaType === MediaType.MOVIE ||
+              options.isAutoRequest) &&
             r.isAutoRequest &&
             r.media?.[statusKey] !== MediaStatus.DELETED
         )
@@ -387,18 +402,14 @@ export class MediaRequest {
       const tmdbMediaShow = tmdbMedia as Awaited<
         ReturnType<typeof tmdb.getTvShow>
       >;
-      let requestedSeasons =
-        requestBody.seasons === 'all'
-          ? tmdbMediaShow.seasons
-              .filter(
-                (season) =>
-                  season.season_number !== 0 && season.episode_count > 0
-              )
-              .map((season) => season.season_number)
-          : (requestBody.seasons as number[]);
-      if (!settings.main.enableSpecialEpisodes) {
-        requestedSeasons = requestedSeasons.filter((sn) => sn > 0);
-      }
+      const requestedSeasons = requestBody.seasons as number[];
+      await checkSeasonRequest(
+        media,
+        requestUser.id,
+        requestedSeasons,
+        undefined,
+        tmdbMediaShow
+      );
 
       let existingSeasons: number[] = [];
 

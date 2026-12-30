@@ -81,8 +81,7 @@ const messages = defineMessages('components.Settings.SonarrModal', {
   notagoptions: 'No tags.',
   selecttags: 'Select tags',
   monitorNewItems: 'Monitor New Seasons',
-  monitorNewItemsHelp:
-    'Whether Sonarr should monitor (All) or not (None) new seasons when a series is added.',
+  monitorNewItemsHelp: 'Future seasons require a separate request.',
   apiKeyHelp: 'Find it in Sonarr: Settings > General > Security > API Key',
   baseUrlHelp:
     'If you set a URL Base in Sonarr (Settings > General > Host), enter it here (e.g. /sonarr). Leave blank otherwise.',
@@ -261,7 +260,7 @@ const SonarrModal = ({ onClose, sonarr, onSave }: SonarrModalProps) => {
           syncEnabled: sonarr?.syncEnabled ?? false,
           enableSearch: !sonarr?.preventSearch,
           tagRequests: sonarr?.tagRequests ?? false,
-          monitorNewItems: sonarr?.monitorNewItems ?? 'all',
+          monitorNewItems: 'none',
         }}
         validationSchema={SonarrSettingsSchema}
         onSubmit={async (values) => {
@@ -1024,9 +1023,8 @@ const SonarrModal = ({ onClose, sonarr, onSave }: SonarrModalProps) => {
                         as="select"
                         id="monitorNewItems"
                         name="monitorNewItems"
-                        disabled={!isValidated || isTesting}
+                        disabled
                       >
-                        <option value="all">All</option>
                         <option value="none">None</option>
                       </Field>
                     </div>

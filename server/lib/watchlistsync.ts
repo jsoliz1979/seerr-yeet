@@ -13,6 +13,7 @@ import {
 import { User } from '@server/entity/User';
 import logger from '@server/logger';
 import { Permission } from './permissions';
+import { SeasonPolicyError } from './seasonPolicy';
 
 class WatchlistSync {
   public async syncWatchlist() {
@@ -146,7 +147,7 @@ class WatchlistSync {
             mediaId: mediaItem.tmdbId,
             mediaType:
               mediaItem.type === 'show' ? MediaType.TV : MediaType.MOVIE,
-            seasons: mediaItem.type === 'show' ? 'all' : undefined,
+            seasons: mediaItem.type === 'show' ? [1] : undefined,
             tvdbId: mediaItem.tvdbId,
             is4k: false,
           },
@@ -169,6 +170,7 @@ class WatchlistSync {
           // a problem with Seerr. Since we are auto syncing these constantly, it's
           // possible they are unexpectedly at their quota limit, for example. So we'll
           // instead log these as debug messages.
+          case SeasonPolicyError:
           case RequestPermissionError:
           case DuplicateMediaRequestError:
           case QuotaRestrictedError:

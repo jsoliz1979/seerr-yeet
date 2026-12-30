@@ -34,7 +34,15 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
         request.is4k === is4k &&
         request.status === MediaRequestStatus.PENDING
       ) {
-        request.status = MediaRequestStatus.APPROVED;
+        // The library already has the show. Do not send pending or legacy
+        // requests back to Sonarr before the AVAILABLE update is persisted.
+        if (event.mediaType === MediaType.TV) {
+          for (const season of request.seasons)
+            season.status = MediaRequestStatus.COMPLETED;
+          request.status = MediaRequestStatus.COMPLETED;
+        } else {
+          request.status = MediaRequestStatus.APPROVED;
+        }
         await requestRepository.save(request);
       }
     }

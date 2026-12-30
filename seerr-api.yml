@@ -6660,13 +6660,12 @@ paths:
                   type: number
                   example: 123
                 seasons:
-                  oneOf:
-                    - type: array
-                      items:
-                        type: number
-                        minimum: 0
-                    - type: string
-                      enum: [all]
+                  type: array
+                  minItems: 1
+                  maxItems: 1
+                  items:
+                    type: integer
+                    minimum: 0
                 is4k:
                   type: boolean
                   example: false
@@ -6730,6 +6729,29 @@ paths:
                     type: number
                   completed:
                     type: number
+  /request/season-access/{tmdbId}:
+    get:
+      summary: Check the signed-in user's season request eligibility
+      tags: [request]
+      parameters:
+        - in: path
+          name: tmdbId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: A null reason means the watch requirement is met.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reason]
+                properties:
+                  reason:
+                    type: string
+                    nullable: true
   /request/{requestId}:
     get:
       summary: Get MediaRequest
@@ -6776,8 +6798,10 @@ paths:
                   enum: [movie, tv]
                 seasons:
                   type: array
+                  minItems: 1
+                  maxItems: 1
                   items:
-                    type: number
+                    type: integer
                     minimum: 0
                 is4k:
                   type: boolean

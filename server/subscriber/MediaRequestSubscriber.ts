@@ -610,6 +610,9 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         }
 
         const tmdb = new TheMovieDb();
+        if (entity.seasons.length !== 1) {
+          throw new Error('A TV request must contain exactly one season.');
+        }
         const sonarr = new SonarrAPI({
           apiKey: sonarrSettings.apiKey,
           url: SonarrAPI.buildUrl(sonarrSettings, '/api/v3'),
@@ -769,7 +772,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
           seriesType,
           tags,
           monitored: true,
-          monitorNewItems: sonarrSettings.monitorNewItems,
+          monitorNewItems: 'none',
           searchNow: !sonarrSettings.preventSearch,
         };
 

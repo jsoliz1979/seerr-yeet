@@ -208,6 +208,8 @@ class SonarrAPI extends ServarrBase<{
   }
 
   public async addSeries(options: AddSeriesOptions): Promise<SonarrSeries> {
+    if (options.seasons.length !== 1)
+      throw new Error('Expected one Sonarr season.');
     try {
       const series = await this.getSeriesByTvdbId(options.tvdbid);
 
@@ -264,7 +266,23 @@ class SonarrAPI extends ServarrBase<{
           }
 
           if (options.searchNow) {
-            this.searchSeries(newSeriesResponse.data.id);
+            // Monitoring already succeeded. Keep the request active even if
+            // Sonarr cannot run the optional immediate search.
+            try {
+              await this.runCommand('SeasonSearch', {
+                seriesId: newSeriesResponse.data.id,
+                seasonNumber: options.seasons[0],
+              });
+            } catch {
+              logger.warn(
+                'Season is monitored but the immediate search failed.',
+                {
+                  label: 'Sonarr',
+                  seriesId: newSeriesResponse.data.id,
+                  seasonNumber: options.seasons[0],
+                }
+              );
+            }
           }
 
           return newSeriesResponse.data;
@@ -350,26 +368,6 @@ class SonarrAPI extends ServarrBase<{
       );
 
       throw new Error('Failed to get language profiles', { cause: e });
-    }
-  }
-
-  public async searchSeries(seriesId: number): Promise<void> {
-    logger.info('Executing series search command.', {
-      label: 'Sonarr API',
-      seriesId,
-    });
-
-    try {
-      await this.runCommand('MissingEpisodeSearch', { seriesId });
-    } catch (e) {
-      logger.error(
-        'Something went wrong while executing Sonarr missing episode search.',
-        {
-          label: 'Sonarr API',
-          errorMessage: e.message,
-          seriesId,
-        }
-      );
     }
   }
 

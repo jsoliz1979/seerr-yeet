@@ -22,6 +22,13 @@ import type {
   RequestResultsResponse,
 } from '@server/interfaces/api/requestInterfaces';
 import { Permission } from '@server/lib/permissions';
+import {
+  SeasonPolicyError,
+  checkSeasonRequest,
+  isSingleSeason,
+  seasonBlockReason,
+  singleSeasonMessage,
+} from '@server/lib/seasonPolicy';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
@@ -310,6 +317,20 @@ requestRoutes.get<Record<string, unknown>, RequestResultsResponse>(
   }
 );
 
+// Only expose the signed-in user's own watch progress. Recheck on every write.
+requestRoutes.get('/season-access/:tmdbId', async (req, res, next) => {
+  if (!req.user) return next({ status: 401, message: 'Sign in first.' });
+  res.set('Cache-Control', 'private, no-store');
+  const media = await getRepository(Media).findOne({
+    where: { tmdbId: Number(req.params.tmdbId), mediaType: MediaType.TV },
+    relations: { requests: true },
+  });
+  const reason = media
+    ? await seasonBlockReason(media, req.user.id)
+    : undefined;
+  return res.json({ reason: reason ?? null });
+});
+
 requestRoutes.post<never, MediaRequest, MediaRequestBody>(
   '/',
   async (req, res, next) => {
@@ -329,6 +350,8 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
       }
 
       switch (error.constructor) {
+        case SeasonPolicyError:
+          return next({ status: 400, message: error.message });
         case RequestPermissionError:
         case QuotaRestrictedError:
           return next({ status: 403, message: error.message });
@@ -573,14 +596,9 @@ requestRoutes.put<{ requestId: string }>(
             }
             request.requestedBy = requestUser as User;
 
-            const requestedSeasons = req.body.seasons as number[] | undefined;
-
-            if (!requestedSeasons || requestedSeasons.length === 0) {
-              return next({
-                status: 400,
-                message:
-                  'Missing seasons. If you want to cancel a series request, use the DELETE method.',
-              });
+            const requestedSeasons = req.body.seasons;
+            if (!isSingleSeason(requestedSeasons)) {
+              return next({ status: 400, message: singleSeasonMessage });
             }
 
             // Same key as create, so an edit cannot claim a season that a new
@@ -654,6 +672,13 @@ requestRoutes.put<{ requestId: string }>(
                   });
                 }
 
+                await checkSeasonRequest(
+                  media,
+                  requestUser.id,
+                  requestedSeasons,
+                  request.id
+                );
+
                 if (!request.ignoreQuota) {
                   const quotas = await requestUser.getQuota();
 
@@ -718,6 +743,8 @@ requestRoutes.put<{ requestId: string }>(
         });
       });
     } catch (e) {
+      if (e instanceof SeasonPolicyError)
+        return next({ status: 400, message: e.message });
       next({ status: 500, message: e.message });
     }
   }
@@ -758,6 +785,33 @@ requestRoutes.delete('/:requestId', async (req, res, next) => {
   }
 });
 
+async function approveRequest(request: MediaRequest, actor?: User) {
+  const save = async () => {
+    request.status = MediaRequestStatus.APPROVED;
+    request.modifiedBy = actor;
+    await getRepository(MediaRequest).save(request);
+  };
+  if (request.type !== MediaType.TV) return save();
+  return requestLock.dispatch(userKey(request.requestedBy.id), () =>
+    mediaLock.dispatch(
+      mediaKey(MediaType.TV, request.media.tmdbId),
+      async () => {
+        const media = await getRepository(Media).findOneOrFail({
+          where: { id: request.media.id },
+          relations: { requests: true },
+        });
+        await checkSeasonRequest(
+          media,
+          request.requestedBy.id,
+          request.seasons.map((s) => s.seasonNumber),
+          request.id
+        );
+        await save();
+      }
+    )
+  );
+}
+
 requestRoutes.post<{
   requestId: string;
 }>(
@@ -781,14 +835,13 @@ requestRoutes.post<{
           });
         }
 
-        // this also triggers updating the parent media's status & sending to *arr
-        request.status = MediaRequestStatus.APPROVED;
-        request.modifiedBy = req.user;
-        await requestRepository.save(request);
+        await approveRequest(request, req.user);
 
         return res.status(200).json(request);
       });
     } catch (e) {
+      if (e instanceof SeasonPolicyError)
+        return next({ status: 400, message: e.message });
       logger.error('Error processing request retry', {
         label: 'Media Request',
         message: e.message,
@@ -838,13 +891,19 @@ requestRoutes.post<{
           });
         }
 
-        request.status = newStatus;
-        request.modifiedBy = req.user;
-        await requestRepository.save(request);
+        if (newStatus === MediaRequestStatus.APPROVED) {
+          await approveRequest(request, req.user);
+        } else {
+          request.status = newStatus;
+          request.modifiedBy = req.user;
+          await requestRepository.save(request);
+        }
 
         return res.status(200).json(request);
       });
     } catch (e) {
+      if (e instanceof SeasonPolicyError)
+        return next({ status: 400, message: e.message });
       logger.error('Error processing request update', {
         label: 'Media Request',
         message: e.message,
