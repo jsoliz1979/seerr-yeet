@@ -1,5 +1,7 @@
 import defineMessages from '@app/utils/defineMessages';
-import { CircleStackIcon, UsersIcon } from '@heroicons/react/24/solid';
+import { formatBytes } from '@app/utils/formatBytes';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -13,91 +15,128 @@ interface SiteStatus {
 }
 
 const messages = defineMessages('components.Layout.SiteStatusBar', {
-  movieStorage: 'Movie storage',
-  available: '{space} available',
-  usedOfTotal: '{used} used of {total}',
-  online: '{count, plural, one {# user online} other {# users online}}',
+  storageFull: 'Storage is {percent}% full',
+  storageLeft: '{free} left of {total}',
+  storageQuiet: 'Storage: {free} free of {total}',
+  storageFreeOnly: 'Storage: {free} free',
+  storageAsk:
+    'New requests need room. Mark movies and series you have finished so they can be cleared out.',
+  freeUpSpace: 'Help free up space',
+  freeUpSpaceQuiet: 'Free up space',
 });
 
-const formatBytes = (bytes: number): string => {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-  return `${value.toFixed(value >= 100 ? 0 : 1)} ${units[unit]}`;
-};
+/** At or above this share of the disk used, the storage notice turns into a banner. */
+const WARN_PERCENT = 80;
+const CRITICAL_PERCENT = 90;
 
 const SiteStatusBar = () => {
   const intl = useIntl();
+  const router = useRouter();
   const { data } = useSWR<SiteStatus>('/api/v1/service/status', {
-    refreshInterval: 30000,
+    refreshInterval: 60000,
   });
 
-  if (!data) return null;
+  const storage = data?.storage;
+  if (!storage) return null;
 
-  const usedPercent = data.storage?.totalSpace
-    ? Math.min(
-        100,
-        Math.max(
-          0,
-          ((data.storage.totalSpace - data.storage.freeSpace) /
-            data.storage.totalSpace) *
-            100
-        )
-      )
-    : 0;
-  const usedSpace = data.storage?.totalSpace
-    ? Math.max(0, data.storage.totalSpace - data.storage.freeSpace)
-    : null;
+  const onCleanupPage = /^\/cleanup/.test(router.pathname);
+  const free = formatBytes(storage.freeSpace);
+
+  if (!storage.totalSpace) {
+    return (
+      <div className="mb-4 flex items-center justify-between gap-3 text-xs text-gray-400">
+        <span>{intl.formatMessage(messages.storageFreeOnly, { free })}</span>
+      </div>
+    );
+  }
+
+  const usedPercent = Math.min(
+    100,
+    Math.max(
+      0,
+      ((storage.totalSpace - storage.freeSpace) / storage.totalSpace) * 100
+    )
+  );
+  const total = formatBytes(storage.totalSpace);
+
+  if (usedPercent < WARN_PERCENT) {
+    return (
+      <div className="mb-4 flex items-center gap-3 text-xs text-gray-400">
+        <span>
+          {intl.formatMessage(messages.storageQuiet, { free, total })}
+        </span>
+        <div
+          className="h-1 w-24 overflow-hidden rounded-sm bg-gray-700"
+          aria-hidden="true"
+        >
+          <div
+            className="h-full bg-gray-400"
+            style={{ width: `${usedPercent}%` }}
+          />
+        </div>
+        {!onCleanupPage && (
+          <Link
+            href="/cleanup"
+            className="font-medium text-gray-300 underline decoration-gray-600 underline-offset-4 hover:text-white"
+          >
+            {intl.formatMessage(messages.freeUpSpaceQuiet)}
+          </Link>
+        )}
+      </div>
+    );
+  }
+
+  const critical = usedPercent >= CRITICAL_PERCENT;
 
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/70 bg-gray-800/45 px-3 py-2 text-xs shadow-sm backdrop-blur">
-      {data.storage && (
-        <div className="flex w-full min-w-0 items-center gap-2.5 sm:flex-1">
-          <CircleStackIcon className="h-4 w-4 shrink-0 text-cyan-300" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center justify-between gap-3">
-              <span className="truncate font-medium text-gray-100">
-                {intl.formatMessage(messages.movieStorage)}
-              </span>
-              <span className="shrink-0 font-medium text-cyan-200">
-                {data.storage.totalSpace && usedSpace !== null
-                  ? intl.formatMessage(messages.usedOfTotal, {
-                      used: formatBytes(usedSpace),
-                      total: formatBytes(data.storage.totalSpace),
-                    })
-                  : intl.formatMessage(messages.available, {
-                      space: formatBytes(data.storage.freeSpace),
-                    })}
-              </span>
-            </div>
-            {data.storage.totalSpace && (
-              <div className="mt-1 h-1 overflow-hidden rounded-full bg-gray-700">
-                <div
-                  className={`h-full rounded-full ${
-                    usedPercent >= 90
-                      ? 'bg-red-500'
-                      : usedPercent >= 75
-                        ? 'bg-amber-400'
-                        : 'bg-gradient-to-r from-cyan-400 to-purple-500'
-                  }`}
-                  style={{ width: `${usedPercent}%` }}
-                />
-              </div>
-            )}
+    <div
+      role="status"
+      data-testid="storage-banner"
+      className={`mb-5 rounded border px-4 py-3.5 sm:px-5 ${
+        critical
+          ? 'border-red-500/50 bg-red-950/30'
+          : 'border-amber-500/40 bg-amber-950/20'
+      }`}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="text-lg font-bold text-white sm:text-xl">
+              {intl.formatMessage(messages.storageFull, {
+                percent: Math.floor(usedPercent),
+              })}
+            </span>
+            <span
+              className={`text-sm font-medium ${
+                critical ? 'text-red-200' : 'text-amber-200'
+              }`}
+            >
+              {intl.formatMessage(messages.storageLeft, { free, total })}
+            </span>
           </div>
+          <div
+            className="mt-2 h-2 overflow-hidden rounded-sm bg-gray-700/80"
+            aria-hidden="true"
+          >
+            <div
+              className={`h-full ${critical ? 'bg-red-500' : 'bg-amber-400'}`}
+              style={{ width: `${usedPercent}%` }}
+            />
+          </div>
+          {!onCleanupPage && (
+            <p className="mt-2 text-sm text-gray-300">
+              {intl.formatMessage(messages.storageAsk)}
+            </p>
+          )}
         </div>
-      )}
-      <div className="flex shrink-0 items-center gap-1.5 rounded-full bg-gray-900/60 px-2.5 py-1 font-medium text-gray-200">
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-green-400 opacity-60" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-green-400" />
-        </span>
-        <UsersIcon className="h-3.5 w-3.5 text-green-300" />
-        {intl.formatMessage(messages.online, { count: data.onlineUsers })}
+        {!onCleanupPage && (
+          <Link
+            href="/cleanup"
+            className="shrink-0 self-start rounded border border-white bg-white px-4 py-2 text-sm font-semibold text-gray-900 transition hover:bg-gray-200 sm:self-center"
+          >
+            {intl.formatMessage(messages.freeUpSpace)}
+          </Link>
+        )}
       </div>
     </div>
   );

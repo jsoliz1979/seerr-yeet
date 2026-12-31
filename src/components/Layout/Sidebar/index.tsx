@@ -8,6 +8,7 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
+  ArchiveBoxXMarkIcon,
   ClockIcon,
   CogIcon,
   ExclamationTriangleIcon,
@@ -15,6 +16,7 @@ import {
   FilmIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
+  SignalIcon,
   SparklesIcon,
   TvIcon,
   UsersIcon,
@@ -38,6 +40,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   choose: 'Help Me Choose',
   help: 'How It Works',
   preferences: 'My Preferences',
+  cleanup: 'Free Up Space',
+  activity: 'Activity',
 });
 
 interface SidebarProps {
@@ -92,6 +96,13 @@ const SidebarLinks: SidebarLinkProps[] = [
     activeRegExp: /^\/requests/,
   },
   {
+    href: '/cleanup',
+    messagesKey: 'cleanup',
+    svgIcon: <ArchiveBoxXMarkIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/cleanup/,
+    dataTestId: 'sidebar-menu-cleanup',
+  },
+  {
     href: '/blocklist',
     messagesKey: 'blocklist',
     svgIcon: <EyeSlashIcon className="mr-3 h-6 w-6" />,
@@ -131,6 +142,13 @@ const SidebarLinks: SidebarLinkProps[] = [
     messagesKey: 'help',
     svgIcon: <QuestionMarkCircleIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/help/,
+  },
+  {
+    href: '/activity',
+    messagesKey: 'activity',
+    svgIcon: <SignalIcon className="mr-3 h-6 w-6" />,
+    activeRegExp: /^\/activity/,
+    requiredPermission: Permission.ADMIN,
   },
   {
     href: '/users',

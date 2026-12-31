@@ -30,6 +30,13 @@ export interface RadarrMovie {
   added: string;
   hasFile: boolean;
   tags: number[];
+  year?: number;
+  sizeOnDisk?: number;
+  images?: {
+    coverType: string;
+    url?: string;
+    remoteUrl?: string;
+  }[];
   movieFile?: {
     id: number;
     movieId: number;

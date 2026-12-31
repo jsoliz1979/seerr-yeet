@@ -1,4 +1,5 @@
 import PageTitle from '@app/components/Common/PageTitle';
+import WhatsNew from '@app/components/Experience/WhatsNew';
 import {
   BellAlertIcon,
   CheckCircleIcon,
@@ -38,6 +39,7 @@ const HelpCenter = () => (
   <>
     <PageTitle title="How It Works" />
     <div className="mx-auto max-w-5xl">
+      <WhatsNew />
       <div className="mb-6 rounded-2xl border border-cyan-500/25 bg-gradient-to-br from-gray-800 to-cyan-950/25 p-6">
         <h1 className="flex items-center gap-3 text-3xl font-bold text-white">
           <QuestionMarkCircleIcon className="h-8 w-8 text-cyan-300" />

@@ -6,6 +6,7 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import { Transition } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
+  ArchiveBoxXMarkIcon,
   ClockIcon,
   CogIcon,
   EllipsisHorizontalIcon,
@@ -14,12 +15,14 @@ import {
   FilmIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
+  SignalIcon,
   SparklesIcon,
   TvIcon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
 import {
   AdjustmentsHorizontalIcon as FilledAdjustmentsHorizontalIcon,
+  ArchiveBoxXMarkIcon as FilledArchiveBoxXMarkIcon,
   ClockIcon as FilledClockIcon,
   CogIcon as FilledCogIcon,
   ExclamationTriangleIcon as FilledExclamationTriangleIcon,
@@ -27,6 +30,7 @@ import {
   FilmIcon as FilledFilmIcon,
   LightBulbIcon as FilledLightBulbIcon,
   QuestionMarkCircleIcon as FilledQuestionMarkCircleIcon,
+  SignalIcon as FilledSignalIcon,
   SparklesIcon as FilledSparklesIcon,
   TvIcon as FilledTvIcon,
   UsersIcon as FilledUsersIcon,
@@ -117,6 +121,13 @@ const MobileMenu = ({
       activeRegExp: /^\/requests/,
     },
     {
+      href: '/cleanup',
+      content: intl.formatMessage(menuMessages.cleanup),
+      svgIcon: <ArchiveBoxXMarkIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledArchiveBoxXMarkIcon className="h-6 w-6" />,
+      activeRegExp: /^\/cleanup/,
+    },
+    {
       href: '/blocklist',
       content: intl.formatMessage(menuMessages.blocklist),
       svgIcon: <EyeSlashIcon className="h-6 w-6" />,
@@ -168,6 +179,14 @@ const MobileMenu = ({
       svgIcon: <QuestionMarkCircleIcon className="h-6 w-6" />,
       svgIconSelected: <FilledQuestionMarkCircleIcon className="h-6 w-6" />,
       activeRegExp: /^\/help/,
+    },
+    {
+      href: '/activity',
+      content: intl.formatMessage(menuMessages.activity),
+      svgIcon: <SignalIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledSignalIcon className="h-6 w-6" />,
+      activeRegExp: /^\/activity/,
+      requiredPermission: Permission.ADMIN,
     },
     {
       href: '/users',
