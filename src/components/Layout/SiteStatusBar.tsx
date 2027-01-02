@@ -1,7 +1,5 @@
 import defineMessages from '@app/utils/defineMessages';
 import { formatBytes } from '@app/utils/formatBytes';
-import Link from 'next/link';
-import { useRouter } from 'next/router';
 import { useIntl } from 'react-intl';
 import useSWR from 'swr';
 
@@ -19,10 +17,6 @@ const messages = defineMessages('components.Layout.SiteStatusBar', {
   storageLeft: '{free} left of {total}',
   storageQuiet: 'Storage: {free} free of {total}',
   storageFreeOnly: 'Storage: {free} free',
-  storageAsk:
-    'New requests need room. Mark movies and series you have finished so they can be cleared out.',
-  freeUpSpace: 'Help free up space',
-  freeUpSpaceQuiet: 'Free up space',
 });
 
 /** At or above this share of the disk used, the storage notice turns into a banner. */
@@ -31,7 +25,6 @@ const CRITICAL_PERCENT = 90;
 
 const SiteStatusBar = () => {
   const intl = useIntl();
-  const router = useRouter();
   const { data } = useSWR<SiteStatus>('/api/v1/service/status', {
     refreshInterval: 60000,
   });
@@ -39,7 +32,6 @@ const SiteStatusBar = () => {
   const storage = data?.storage;
   if (!storage) return null;
 
-  const onCleanupPage = /^\/cleanup/.test(router.pathname);
   const free = formatBytes(storage.freeSpace);
 
   if (!storage.totalSpace) {
@@ -74,14 +66,6 @@ const SiteStatusBar = () => {
             style={{ width: `${usedPercent}%` }}
           />
         </div>
-        {!onCleanupPage && (
-          <Link
-            href="/cleanup"
-            className="font-medium text-gray-300 underline decoration-gray-600 underline-offset-4 hover:text-white"
-          >
-            {intl.formatMessage(messages.freeUpSpaceQuiet)}
-          </Link>
-        )}
       </div>
     );
   }
@@ -123,20 +107,7 @@ const SiteStatusBar = () => {
               style={{ width: `${usedPercent}%` }}
             />
           </div>
-          {!onCleanupPage && (
-            <p className="mt-2 text-sm text-gray-300">
-              {intl.formatMessage(messages.storageAsk)}
-            </p>
-          )}
         </div>
-        {!onCleanupPage && (
-          <Link
-            href="/cleanup"
-            className="shrink-0 self-start rounded border border-white bg-white px-4 py-2 text-sm font-semibold text-gray-900 transition hover:bg-gray-200 sm:self-center"
-          >
-            {intl.formatMessage(messages.freeUpSpace)}
-          </Link>
-        )}
       </div>
     </div>
   );

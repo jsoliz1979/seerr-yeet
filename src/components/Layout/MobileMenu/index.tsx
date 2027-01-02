@@ -6,13 +6,13 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import { Transition } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
-  ArchiveBoxXMarkIcon,
   ClockIcon,
   CogIcon,
   EllipsisHorizontalIcon,
   ExclamationTriangleIcon,
   EyeSlashIcon,
   FilmIcon,
+  HandThumbUpIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
   SignalIcon,
@@ -22,12 +22,12 @@ import {
 } from '@heroicons/react/24/outline';
 import {
   AdjustmentsHorizontalIcon as FilledAdjustmentsHorizontalIcon,
-  ArchiveBoxXMarkIcon as FilledArchiveBoxXMarkIcon,
   ClockIcon as FilledClockIcon,
   CogIcon as FilledCogIcon,
   ExclamationTriangleIcon as FilledExclamationTriangleIcon,
   EyeSlashIcon as FilledEyeSlashIcon,
   FilmIcon as FilledFilmIcon,
+  HandThumbUpIcon as FilledHandThumbUpIcon,
   LightBulbIcon as FilledLightBulbIcon,
   QuestionMarkCircleIcon as FilledQuestionMarkCircleIcon,
   SignalIcon as FilledSignalIcon,
@@ -109,8 +109,8 @@ const MobileMenu = ({
     {
       href: '/discover/choose',
       content: intl.formatMessage(menuMessages.choose),
-      svgIcon: <QuestionMarkCircleIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledQuestionMarkCircleIcon className="h-6 w-6" />,
+      svgIcon: <HandThumbUpIcon className="h-6 w-6" />,
+      svgIconSelected: <FilledHandThumbUpIcon className="h-6 w-6" />,
       activeRegExp: /^\/discover\/choose$/,
     },
     {
@@ -119,13 +119,6 @@ const MobileMenu = ({
       svgIcon: <ClockIcon className="h-6 w-6" />,
       svgIconSelected: <FilledClockIcon className="h-6 w-6" />,
       activeRegExp: /^\/requests/,
-    },
-    {
-      href: '/cleanup',
-      content: intl.formatMessage(menuMessages.cleanup),
-      svgIcon: <ArchiveBoxXMarkIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledArchiveBoxXMarkIcon className="h-6 w-6" />,
-      activeRegExp: /^\/cleanup/,
     },
     {
       href: '/blocklist',
@@ -145,26 +138,15 @@ const MobileMenu = ({
       svgIcon: <ExclamationTriangleIcon className="h-6 w-6" />,
       svgIconSelected: <FilledExclamationTriangleIcon className="h-6 w-6" />,
       activeRegExp: /^\/issues/,
-      requiredPermission: [
-        Permission.MANAGE_ISSUES,
-        Permission.CREATE_ISSUES,
-        Permission.VIEW_ISSUES,
-      ],
-      permissionType: 'or',
+      requiredPermission: Permission.MANAGE_ISSUES,
     },
     {
       href: '/suggestions',
-      content: (
-        <span className="flex items-center gap-1">
-          {intl.formatMessage(menuMessages.suggestions)}
-          <span className="animate-pulse rounded-full bg-pink-500 px-1.5 text-[9px] font-bold text-white">
-            NEW
-          </span>
-        </span>
-      ),
+      content: intl.formatMessage(menuMessages.suggestions),
       svgIcon: <LightBulbIcon className="h-6 w-6" />,
       svgIconSelected: <FilledLightBulbIcon className="h-6 w-6" />,
       activeRegExp: /^\/suggestions/,
+      requiredPermission: Permission.ADMIN,
     },
     {
       href: '/preferences',

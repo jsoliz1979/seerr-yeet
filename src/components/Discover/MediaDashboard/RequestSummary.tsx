@@ -14,6 +14,11 @@ interface MediaDetails {
   firstAirDate?: string;
 }
 
+/** True when the files behind a request have since been deleted. */
+export const isRemoved = (request: RequestResult) =>
+  (request.is4k ? request.media?.status4k : request.media?.status) ===
+  MediaStatus.DELETED;
+
 export const getTimelineStep = (request: RequestResult) => {
   const mediaStatus = request.is4k
     ? request.media?.status4k

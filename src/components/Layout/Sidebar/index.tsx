@@ -8,12 +8,12 @@ import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
   AdjustmentsHorizontalIcon,
-  ArchiveBoxXMarkIcon,
   ClockIcon,
   CogIcon,
   ExclamationTriangleIcon,
   EyeSlashIcon,
   FilmIcon,
+  HandThumbUpIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
   SignalIcon,
@@ -38,9 +38,8 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   users: 'Users',
   settings: 'Settings',
   choose: 'Help Me Choose',
-  help: 'How It Works',
+  help: 'Help',
   preferences: 'My Preferences',
-  cleanup: 'Free Up Space',
   activity: 'Activity',
 });
 
@@ -86,7 +85,7 @@ const SidebarLinks: SidebarLinkProps[] = [
   {
     href: '/discover/choose',
     messagesKey: 'choose',
-    svgIcon: <QuestionMarkCircleIcon className="mr-3 h-6 w-6" />,
+    svgIcon: <HandThumbUpIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/discover\/choose$/,
   },
   {
@@ -94,13 +93,6 @@ const SidebarLinks: SidebarLinkProps[] = [
     messagesKey: 'requests',
     svgIcon: <ClockIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/requests/,
-  },
-  {
-    href: '/cleanup',
-    messagesKey: 'cleanup',
-    svgIcon: <ArchiveBoxXMarkIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/cleanup/,
-    dataTestId: 'sidebar-menu-cleanup',
   },
   {
     href: '/blocklist',
@@ -118,18 +110,14 @@ const SidebarLinks: SidebarLinkProps[] = [
     messagesKey: 'issues',
     svgIcon: <ExclamationTriangleIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/issues/,
-    requiredPermission: [
-      Permission.MANAGE_ISSUES,
-      Permission.CREATE_ISSUES,
-      Permission.VIEW_ISSUES,
-    ],
-    permissionType: 'or',
+    requiredPermission: Permission.MANAGE_ISSUES,
   },
   {
     href: '/suggestions',
     messagesKey: 'suggestions',
     svgIcon: <LightBulbIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/suggestions/,
+    requiredPermission: Permission.ADMIN,
   },
   {
     href: '/preferences',
@@ -279,11 +267,6 @@ const Sidebar = ({
                             {intl.formatMessage(
                               menuMessages[sidebarLink.messagesKey]
                             )}
-                            {sidebarLink.messagesKey === 'suggestions' && (
-                              <Badge className="ml-auto animate-pulse border-fuchsia-400 bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-lg shadow-pink-500/40">
-                                NEW
-                              </Badge>
-                            )}
                             {sidebarLink.messagesKey === 'requests' &&
                               readyRequestCount > 0 && (
                                 <Badge className="ml-auto border-green-400 bg-green-600 text-white">
@@ -344,11 +327,6 @@ const Sidebar = ({
                       {sidebarLink.svgIcon}
                       {intl.formatMessage(
                         menuMessages[sidebarLink.messagesKey]
-                      )}
-                      {sidebarLink.messagesKey === 'suggestions' && (
-                        <Badge className="ml-auto animate-pulse border-fuchsia-400 bg-gradient-to-r from-purple-600 to-pink-500 text-white shadow-lg shadow-pink-500/40">
-                          NEW
-                        </Badge>
                       )}
                       {sidebarLink.messagesKey === 'requests' &&
                         pendingRequestsCount > 0 &&

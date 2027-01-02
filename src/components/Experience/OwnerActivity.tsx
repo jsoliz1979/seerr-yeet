@@ -1,5 +1,6 @@
 import PageTitle from '@app/components/Common/PageTitle';
 import RequestSummary from '@app/components/Discover/MediaDashboard/RequestSummary';
+import PlexLibraryRows from '@app/components/Discover/PlexLibraryRows';
 import { Permission, useUser } from '@app/hooks/useUser';
 import type { RequestResultsResponse } from '@server/interfaces/api/requestInterfaces';
 import Link from 'next/link';
@@ -179,6 +180,12 @@ const OwnerActivity = () => {
                 </p>
               )}
             </div>
+          </section>
+        )}
+
+        {isOwner && (
+          <section className="mt-8">
+            <PlexLibraryRows />
           </section>
         )}
       </div>

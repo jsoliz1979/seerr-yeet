@@ -391,14 +391,8 @@ const TitleCard = ({
           />
           <div className="absolute left-0 right-0 flex items-center justify-between p-2">
             {showMediaTypeBadge && (
-              <div
-                className={`pointer-events-none z-40 self-start rounded-full border shadow-md ${
-                  mediaType === 'movie' || mediaType === 'collection'
-                    ? 'border-blue-500 bg-blue-600/80'
-                    : 'border-purple-600 bg-purple-600/80'
-                }`}
-              >
-                <div className="flex h-4 items-center px-2 py-2 text-center text-xs font-medium uppercase tracking-wider text-white sm:h-5">
+              <div className="pointer-events-none z-40 self-start rounded-sm border border-white/20 bg-gray-900/80">
+                <div className="flex h-4 items-center px-1.5 py-2 text-center text-[10px] font-medium uppercase tracking-wider text-gray-200 sm:h-5">
                   {mediaType === 'movie'
                     ? intl.formatMessage(globalMessages.movie)
                     : mediaType === 'collection'

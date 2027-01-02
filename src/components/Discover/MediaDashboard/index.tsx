@@ -1,5 +1,6 @@
 import RequestSummary, {
   getTimelineStep,
+  isRemoved,
 } from '@app/components/Discover/MediaDashboard/RequestSummary';
 import useSettings from '@app/hooks/useSettings';
 import type { User } from '@app/hooks/useUser';
@@ -43,7 +44,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
 
   const { data: requests } = useSWR<RequestResultsResponse>(
     user
-      ? `/api/v1/request?filter=all&take=4&sort=modified&skip=0&requestedBy=${user.id}`
+      ? `/api/v1/request?filter=all&take=12&sort=modified&skip=0&requestedBy=${user.id}`
       : null
   );
   const { data: pushSubscriptions } = useSWR<UserPushSubscription[]>(
@@ -64,7 +65,10 @@ const MediaDashboard = ({ user }: { user?: User }) => {
     isAdmin &&
     requestCounts &&
     (requestCounts.pending > 0 || requestCounts.failed > 0);
-  const hasRequests = (requests?.results.length ?? 0) > 0;
+  const shownRequests = (requests?.results ?? [])
+    .filter((request) => !isRemoved(request))
+    .slice(0, 4);
+  const hasRequests = shownRequests.length > 0;
 
   if (!showNotifyPrompt && !needsAttention && !hasRequests) {
     return null;
@@ -125,7 +129,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
             </Link>
           </div>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {requests?.results.map((request) => (
+            {shownRequests.map((request) => (
               <RequestSummary
                 key={request.id}
                 request={request}
