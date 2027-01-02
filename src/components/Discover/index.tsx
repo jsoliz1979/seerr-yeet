@@ -3,6 +3,7 @@ import ConfirmButton from '@app/components/Common/ConfirmButton';
 import LoadingSpinner from '@app/components/Common/LoadingSpinner';
 import PageTitle from '@app/components/Common/PageTitle';
 import Tooltip from '@app/components/Common/Tooltip';
+import BrowseTabs from '@app/components/Discover/BrowseTabs';
 import CreateSlider from '@app/components/Discover/CreateSlider';
 import DiscoverSliderEdit from '@app/components/Discover/DiscoverSliderEdit';
 import MediaDashboard from '@app/components/Discover/MediaDashboard';
@@ -124,6 +125,7 @@ const Discover = () => {
   return (
     <>
       <PageTitle title={intl.formatMessage(messages.discover)} />
+      {!isEditing && <BrowseTabs />}
       {!isEditing && <MediaDashboard user={user} />}
       {hasPermission(Permission.ADMIN) && (
         <>

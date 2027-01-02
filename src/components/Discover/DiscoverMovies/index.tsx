@@ -1,6 +1,7 @@
 import Button from '@app/components/Common/Button';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
+import BrowseTabs from '@app/components/Discover/BrowseTabs';
 import type { FilterOptions } from '@app/components/Discover/constants';
 import {
   countActiveFilters,
@@ -217,6 +218,7 @@ const DiscoverMovies = () => {
   return (
     <>
       <PageTitle title={title} />
+      <BrowseTabs />
       <div className="sticky top-16 z-20 -mx-4 mb-6 border-b border-gray-700/70 bg-gray-900/95 px-4 pb-4 pt-3 shadow-xl backdrop-blur">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-overseerr text-3xl font-bold sm:text-4xl">

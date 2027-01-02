@@ -1,3 +1,4 @@
+import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { formatBytes } from '@app/utils/formatBytes';
 import { useIntl } from 'react-intl';
@@ -25,6 +26,7 @@ const CRITICAL_PERCENT = 90;
 
 const SiteStatusBar = () => {
   const intl = useIntl();
+  const { hasPermission } = useUser();
   const { data } = useSWR<SiteStatus>('/api/v1/service/status', {
     refreshInterval: 60000,
   });
@@ -33,8 +35,11 @@ const SiteStatusBar = () => {
   if (!storage) return null;
 
   const free = formatBytes(storage.freeSpace);
+  const isAdmin = hasPermission(Permission.ADMIN);
 
   if (!storage.totalSpace) {
+    if (!isAdmin) return null;
+
     return (
       <div className="mb-4 flex items-center justify-between gap-3 text-xs text-gray-400">
         <span>{intl.formatMessage(messages.storageFreeOnly, { free })}</span>
@@ -52,6 +57,8 @@ const SiteStatusBar = () => {
   const total = formatBytes(storage.totalSpace);
 
   if (usedPercent < WARN_PERCENT) {
+    if (!isAdmin) return null;
+
     return (
       <div className="mb-4 flex items-center gap-3 text-xs text-gray-400">
         <span>

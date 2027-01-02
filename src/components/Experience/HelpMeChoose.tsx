@@ -1,14 +1,9 @@
 import Button from '@app/components/Common/Button';
 import ListView from '@app/components/Common/ListView';
 import PageTitle from '@app/components/Common/PageTitle';
+import TasteSettings from '@app/components/Experience/UserPreferences';
 import useXmagePreferences from '@app/hooks/useXmagePreferences';
-import {
-  ArrowPathIcon,
-  FaceSmileIcon,
-  FilmIcon,
-  SparklesIcon,
-  TvIcon,
-} from '@heroicons/react/24/solid';
+import { ArrowPathIcon, FaceSmileIcon } from '@heroicons/react/24/solid';
 import type { MovieResult, TvResult } from '@server/models/Search';
 import { useMemo, useState } from 'react';
 import useSWR from 'swr';
@@ -30,7 +25,7 @@ const moodGenres: Record<Mood, { movie: number; tv: number }> = {
 };
 
 const HelpMeChoose = () => {
-  const { preferences } = useXmagePreferences();
+  const { preferences, setPreferences } = useXmagePreferences();
   const [mediaKind, setMediaKind] = useState<MediaKind>('movie');
   const [mood, setMood] = useState<Mood>('funny');
   const [age, setAge] = useState<Age>('either');
@@ -86,49 +81,65 @@ const HelpMeChoose = () => {
     setSeed((current) => current + 1);
   };
 
+  const choiceClass = (selected: boolean) =>
+    `rounded-sm border px-3 py-1.5 text-sm transition ${
+      selected
+        ? 'border-gray-200 font-semibold text-white'
+        : 'border-gray-700 text-gray-300 hover:border-gray-500'
+    }`;
+  const tasteCount =
+    preferences.favoriteGenres.length +
+    preferences.hiddenGenres.length +
+    (preferences.animePreference !== 'normal' ? 1 : 0) +
+    (preferences.familyFriendly ? 1 : 0);
+
   return (
     <>
       <PageTitle title="Help Me Choose" />
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-6 rounded-2xl border border-pink-500/25 bg-gradient-to-br from-purple-950/40 via-gray-800 to-cyan-950/30 p-6">
-          <h1 className="flex items-center gap-3 text-3xl font-bold text-white">
-            <SparklesIcon className="h-8 w-8 text-pink-300" />
-            Help Me Choose
-          </h1>
-          <p className="mt-2 text-gray-300">
-            Answer four quick questions and get five ideas instead of scrolling
-            through hundreds of posters.
-          </p>
-        </div>
+      <div className="mx-auto max-w-5xl">
+        <h1 className="text-2xl font-bold text-white">Help Me Choose</h1>
+        <p className="mt-1 text-sm text-gray-400">
+          Answer a few questions and get five ideas.
+        </p>
 
-        <div className="mb-6 grid gap-4 md:grid-cols-2">
-          <fieldset className="rounded-xl border border-gray-700 bg-gray-800/60 p-5">
-            <legend className="font-bold text-white">What do you want?</legend>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {[
-                { value: 'movie', label: 'Movie', Icon: FilmIcon },
-                { value: 'tv', label: 'Series', Icon: TvIcon },
-              ].map(({ value, label, Icon }) => (
+        <div className="mt-6 divide-y divide-gray-700/70 border-y border-gray-700/70">
+          <div
+            role="group"
+            aria-label="What do you want?"
+            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center"
+          >
+            <span className="w-40 shrink-0 text-sm font-semibold text-gray-100">
+              What do you want?
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['movie', 'Movie'],
+                  ['tv', 'Series'],
+                ] as [MediaKind, string][]
+              ).map(([value, label]) => (
                 <button
                   key={value}
                   type="button"
-                  onClick={() => setMediaKind(value as MediaKind)}
-                  className={`flex items-center justify-center gap-2 rounded-lg border p-3 font-semibold ${
-                    mediaKind === value
-                      ? 'border-purple-400 bg-purple-500/20 text-white'
-                      : 'border-gray-600 text-gray-300'
-                  }`}
+                  aria-pressed={mediaKind === value}
+                  onClick={() => setMediaKind(value)}
+                  className={choiceClass(mediaKind === value)}
                 >
-                  <Icon className="h-5 w-5" />
                   {label}
                 </button>
               ))}
             </div>
-          </fieldset>
+          </div>
 
-          <fieldset className="rounded-xl border border-gray-700 bg-gray-800/60 p-5">
-            <legend className="font-bold text-white">What mood?</legend>
-            <div className="mt-3 flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label="What mood?"
+            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center"
+          >
+            <span className="w-40 shrink-0 text-sm font-semibold text-gray-100">
+              What mood?
+            </span>
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   ['funny', 'Funny'],
@@ -141,22 +152,25 @@ const HelpMeChoose = () => {
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={mood === value}
                   onClick={() => setMood(value)}
-                  className={`rounded-full border px-3 py-2 text-sm font-medium ${
-                    mood === value
-                      ? 'border-pink-400 bg-pink-500/20 text-white'
-                      : 'border-gray-600 text-gray-300'
-                  }`}
+                  className={choiceClass(mood === value)}
                 >
                   {label}
                 </button>
               ))}
             </div>
-          </fieldset>
+          </div>
 
-          <fieldset className="rounded-xl border border-gray-700 bg-gray-800/60 p-5">
-            <legend className="font-bold text-white">New or classic?</legend>
-            <div className="mt-3 flex gap-2">
+          <div
+            role="group"
+            aria-label="New or classic?"
+            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center"
+          >
+            <span className="w-40 shrink-0 text-sm font-semibold text-gray-100">
+              New or classic?
+            </span>
+            <div className="flex flex-wrap gap-2">
               {(
                 [
                   ['new', 'Newer'],
@@ -167,20 +181,17 @@ const HelpMeChoose = () => {
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={age === value}
                   onClick={() => setAge(value)}
-                  className={`flex-1 rounded-lg border p-2 text-sm font-medium ${
-                    age === value
-                      ? 'border-cyan-400 bg-cyan-500/20 text-white'
-                      : 'border-gray-600 text-gray-300'
-                  }`}
+                  className={choiceClass(age === value)}
                 >
                   {label}
                 </button>
               ))}
             </div>
-          </fieldset>
+          </div>
 
-          <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-700 bg-gray-800/60 p-5">
+          <label className="flex cursor-pointer items-center gap-3 py-3 text-sm text-gray-300">
             <input
               type="checkbox"
               aria-label="Keep suggestions reasonably short"
@@ -189,24 +200,37 @@ const HelpMeChoose = () => {
               className="h-5 w-5"
             />
             <span>
-              <span className="block font-bold text-white">
-                Keep it reasonably short
-              </span>
-              <span className="text-sm text-gray-400">
-                Under two hours for movies or about 50 minutes per episode.
-              </span>
+              <span className="font-semibold text-gray-100">Keep it short</span>{' '}
+              (under two hours, or about 50 minutes an episode)
             </span>
           </label>
+
+          <details id="tastes" className="py-3" data-testid="my-tastes">
+            <summary className="cursor-pointer text-sm font-semibold text-gray-100">
+              My tastes
+              <span className="ml-2 font-normal text-gray-400">
+                {tasteCount > 0 ? `${tasteCount} set` : 'optional'}
+              </span>
+            </summary>
+            <div className="mt-3">
+              <TasteSettings
+                preferences={preferences}
+                onChange={setPreferences}
+              />
+            </div>
+          </details>
         </div>
 
-        <Button buttonType="primary" onClick={choose}>
-          {started ? <ArrowPathIcon /> : <FaceSmileIcon />}
-          {started ? 'Give Me Five Different Ideas' : 'Find Five Ideas'}
-        </Button>
+        <div className="mt-5">
+          <Button buttonType="primary" onClick={choose}>
+            {started ? <ArrowPathIcon /> : <FaceSmileIcon />}
+            {started ? 'Give Me Five Different Ideas' : 'Find Five Ideas'}
+          </Button>
+        </div>
 
         {started && (
           <div className="mt-8">
-            <h2 className="mb-4 text-2xl font-bold text-white">
+            <h2 className="mb-4 text-lg font-semibold text-white">
               Your five picks
             </h2>
             <ListView

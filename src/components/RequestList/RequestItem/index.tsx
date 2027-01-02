@@ -712,30 +712,40 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
             )}
           {requestData.status !== MediaRequestStatus.PENDING &&
             hasPermission(Permission.MANAGE_REQUESTS) && (
-              <>
-                <ConfirmButton
-                  onClick={() => deleteRequest()}
-                  confirmText={intl.formatMessage(globalMessages.areyousure)}
-                  className="w-full"
-                >
-                  <TrashIcon />
-                  <span>{intl.formatMessage(messages.deleterequest)}</span>
-                </ConfirmButton>
-                {request.canRemove && (
+              <details
+                className="w-full xl:text-right"
+                data-testid="request-manage"
+              >
+                <summary className="inline-block cursor-pointer select-none rounded-sm border border-gray-600 px-3 py-1.5 text-sm font-medium text-gray-200 hover:border-gray-400 hover:text-white">
+                  Manage
+                </summary>
+                <div className="mt-2 flex flex-col space-y-2">
                   <ConfirmButton
-                    onClick={() => deleteMediaFile()}
+                    onClick={() => deleteRequest()}
                     confirmText={intl.formatMessage(globalMessages.areyousure)}
                     className="w-full"
                   >
                     <TrashIcon />
-                    <span>
-                      {intl.formatMessage(messages.removearr, {
-                        arr: request.type === 'movie' ? 'Radarr' : 'Sonarr',
-                      })}
-                    </span>
+                    <span>{intl.formatMessage(messages.deleterequest)}</span>
                   </ConfirmButton>
-                )}
-              </>
+                  {request.canRemove && (
+                    <ConfirmButton
+                      onClick={() => deleteMediaFile()}
+                      confirmText={intl.formatMessage(
+                        globalMessages.areyousure
+                      )}
+                      className="w-full"
+                    >
+                      <TrashIcon />
+                      <span>
+                        {intl.formatMessage(messages.removearr, {
+                          arr: request.type === 'movie' ? 'Radarr' : 'Sonarr',
+                        })}
+                      </span>
+                    </ConfirmButton>
+                  )}
+                </div>
+              </details>
             )}
           {requestData.status === MediaRequestStatus.PENDING &&
             hasPermission(Permission.MANAGE_REQUESTS) && (

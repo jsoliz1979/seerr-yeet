@@ -131,6 +131,7 @@ const TvDetails = ({ tv }: TvDetailsProps) => {
   const { locale } = useLocale();
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showManager, setShowManager] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [showIssueModal, setShowIssueModal] = useState(false);
   const [isUpdating, setIsUpdating] = useState<boolean>(false);
   const [toggleWatchlist, setToggleWatchlist] = useState<boolean>(
@@ -810,8 +811,17 @@ const TvDetails = ({ tv }: TvDetailsProps) => {
               </div>
             </>
           )}
-          {data.keywords.length > 0 && (
-            <div className="mt-6">
+          <button
+            type="button"
+            data-testid="more-details-toggle"
+            aria-expanded={showMoreDetails}
+            onClick={() => setShowMoreDetails((current) => !current)}
+            className="mt-6 text-sm font-medium text-gray-300 underline decoration-gray-600 underline-offset-4 hover:text-white"
+          >
+            {showMoreDetails ? 'Fewer details' : 'More details'}
+          </button>
+          {showMoreDetails && data.keywords.length > 0 && (
+            <div className="mt-4">
               {data.keywords.map((keyword) => (
                 <Link
                   href={`/discover/tv?keywords=${keyword.id}`}
@@ -1248,7 +1258,7 @@ const TvDetails = ({ tv }: TvDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.originalLanguage && (
+            {showMoreDetails && data.originalLanguage && (
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.originallanguage)}</span>
                 <span className="media-fact-value">
@@ -1264,7 +1274,7 @@ const TvDetails = ({ tv }: TvDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.productionCountries.length > 0 && (
+            {showMoreDetails && data.productionCountries.length > 0 && (
               <div className="media-fact">
                 <span>
                   {intl.formatMessage(messages.productioncountries, {

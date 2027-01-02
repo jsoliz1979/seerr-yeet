@@ -7,18 +7,15 @@ import { Permission, useUser } from '@app/hooks/useUser';
 import defineMessages from '@app/utils/defineMessages';
 import { Transition, TransitionChild } from '@headlessui/react';
 import {
-  AdjustmentsHorizontalIcon,
   ClockIcon,
   CogIcon,
   ExclamationTriangleIcon,
   EyeSlashIcon,
-  FilmIcon,
   HandThumbUpIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
   SignalIcon,
   SparklesIcon,
-  TvIcon,
   UsersIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
@@ -39,7 +36,6 @@ export const menuMessages = defineMessages('components.Layout.Sidebar', {
   settings: 'Settings',
   choose: 'Help Me Choose',
   help: 'Help',
-  preferences: 'My Preferences',
   activity: 'Activity',
 });
 
@@ -68,19 +64,7 @@ const SidebarLinks: SidebarLinkProps[] = [
     href: '/',
     messagesKey: 'dashboard',
     svgIcon: <SparklesIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/(discover\/?)?$/,
-  },
-  {
-    href: '/discover/movies',
-    messagesKey: 'browsemovies',
-    svgIcon: <FilmIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/discover\/movies$/,
-  },
-  {
-    href: '/discover/tv',
-    messagesKey: 'browsetv',
-    svgIcon: <TvIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/discover\/tv$/,
+    activeRegExp: /^\/(discover(\/(movies|tv))?\/?)?$/,
   },
   {
     href: '/discover/choose',
@@ -118,12 +102,6 @@ const SidebarLinks: SidebarLinkProps[] = [
     svgIcon: <LightBulbIcon className="mr-3 h-6 w-6" />,
     activeRegExp: /^\/suggestions/,
     requiredPermission: Permission.ADMIN,
-  },
-  {
-    href: '/preferences',
-    messagesKey: 'preferences',
-    svgIcon: <AdjustmentsHorizontalIcon className="mr-3 h-6 w-6" />,
-    activeRegExp: /^\/preferences/,
   },
   {
     href: '/help',

@@ -5,34 +5,28 @@ import useReadyRequestCount from '@app/hooks/useReadyRequestCount';
 import { Permission, useUser } from '@app/hooks/useUser';
 import { Transition } from '@headlessui/react';
 import {
-  AdjustmentsHorizontalIcon,
   ClockIcon,
   CogIcon,
   EllipsisHorizontalIcon,
   ExclamationTriangleIcon,
   EyeSlashIcon,
-  FilmIcon,
   HandThumbUpIcon,
   LightBulbIcon,
   QuestionMarkCircleIcon,
   SignalIcon,
   SparklesIcon,
-  TvIcon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
 import {
-  AdjustmentsHorizontalIcon as FilledAdjustmentsHorizontalIcon,
   ClockIcon as FilledClockIcon,
   CogIcon as FilledCogIcon,
   ExclamationTriangleIcon as FilledExclamationTriangleIcon,
   EyeSlashIcon as FilledEyeSlashIcon,
-  FilmIcon as FilledFilmIcon,
   HandThumbUpIcon as FilledHandThumbUpIcon,
   LightBulbIcon as FilledLightBulbIcon,
   QuestionMarkCircleIcon as FilledQuestionMarkCircleIcon,
   SignalIcon as FilledSignalIcon,
   SparklesIcon as FilledSparklesIcon,
-  TvIcon as FilledTvIcon,
   UsersIcon as FilledUsersIcon,
   XMarkIcon,
 } from '@heroicons/react/24/solid';
@@ -90,21 +84,7 @@ const MobileMenu = ({
       content: intl.formatMessage(menuMessages.dashboard),
       svgIcon: <SparklesIcon className="h-6 w-6" />,
       svgIconSelected: <FilledSparklesIcon className="h-6 w-6" />,
-      activeRegExp: /^\/(discover\/?)?$/,
-    },
-    {
-      href: '/discover/movies',
-      content: intl.formatMessage(menuMessages.browsemovies),
-      svgIcon: <FilmIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledFilmIcon className="h-6 w-6" />,
-      activeRegExp: /^\/discover\/movies$/,
-    },
-    {
-      href: '/discover/tv',
-      content: intl.formatMessage(menuMessages.browsetv),
-      svgIcon: <TvIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledTvIcon className="h-6 w-6" />,
-      activeRegExp: /^\/discover\/tv$/,
+      activeRegExp: /^\/(discover(\/(movies|tv))?\/?)?$/,
     },
     {
       href: '/discover/choose',
@@ -147,13 +127,6 @@ const MobileMenu = ({
       svgIconSelected: <FilledLightBulbIcon className="h-6 w-6" />,
       activeRegExp: /^\/suggestions/,
       requiredPermission: Permission.ADMIN,
-    },
-    {
-      href: '/preferences',
-      content: intl.formatMessage(menuMessages.preferences),
-      svgIcon: <AdjustmentsHorizontalIcon className="h-6 w-6" />,
-      svgIconSelected: <FilledAdjustmentsHorizontalIcon className="h-6 w-6" />,
-      activeRegExp: /^\/preferences/,
     },
     {
       href: '/help',

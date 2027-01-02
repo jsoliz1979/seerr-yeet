@@ -126,6 +126,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
   const intl = useIntl();
   const { locale } = useLocale();
   const [showManager, setShowManager] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const minStudios = 3;
   const [showMoreStudios, setShowMoreStudios] = useState(false);
   const [showIssueModal, setShowIssueModal] = useState(false);
@@ -723,7 +724,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
           {sortedCrew.length > 0 && (
             <>
               <ul className="media-crew">
-                {sortedCrew.slice(0, 6).map((person) => (
+                {sortedCrew.slice(0, showMoreDetails ? 6 : 3).map((person) => (
                   <li key={`crew-${person.job}-${person.id}`}>
                     <span>{person.job}</span>
                     <Link href={`/person/${person.id}`} className="crew-name">
@@ -743,8 +744,17 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
               </div>
             </>
           )}
-          {data.keywords.length > 0 && (
-            <div className="mt-6">
+          <button
+            type="button"
+            data-testid="more-details-toggle"
+            aria-expanded={showMoreDetails}
+            onClick={() => setShowMoreDetails((current) => !current)}
+            className="mt-6 text-sm font-medium text-gray-300 underline decoration-gray-600 underline-offset-4 hover:text-white"
+          >
+            {showMoreDetails ? 'Fewer details' : 'More details'}
+          </button>
+          {showMoreDetails && data.keywords.length > 0 && (
+            <div className="mt-4">
               {data.keywords.map((keyword) => (
                 <Link
                   href={`/discover/movies?keywords=${keyword.id}`}
@@ -974,7 +984,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                 </div>
               )
             )}
-            {data.revenue > 0 && (
+            {showMoreDetails && data.revenue > 0 && (
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.revenue)}</span>
                 <span className="media-fact-value">
@@ -985,7 +995,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.budget > 0 && (
+            {showMoreDetails && data.budget > 0 && (
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.budget)}</span>
                 <span className="media-fact-value">
@@ -996,7 +1006,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.originalLanguage && (
+            {showMoreDetails && data.originalLanguage && (
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.originallanguage)}</span>
                 <span className="media-fact-value">
@@ -1014,7 +1024,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.productionCountries.length > 0 && (
+            {showMoreDetails && data.productionCountries.length > 0 && (
               <div className="media-fact">
                 <span>
                   {intl.formatMessage(messages.productioncountries, {
@@ -1045,7 +1055,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                 </span>
               </div>
             )}
-            {data.productionCompanies.length > 0 && (
+            {showMoreDetails && data.productionCompanies.length > 0 && (
               <div className="media-fact">
                 <span>
                   {intl.formatMessage(messages.studio, {
