@@ -6663,12 +6663,14 @@ paths:
                   type: number
                   example: 123
                 seasons:
-                  type: array
-                  minItems: 1
-                  maxItems: 1
-                  items:
-                    type: integer
-                    minimum: 0
+                  oneOf:
+                    - type: array
+                      minItems: 1
+                      items:
+                        type: integer
+                        minimum: 0
+                    - type: string
+                      enum: [all]
                 is4k:
                   type: boolean
                   example: false
@@ -6732,29 +6734,6 @@ paths:
                     type: number
                   completed:
                     type: number
-  /request/season-access/{tmdbId}:
-    get:
-      summary: Check the signed-in user's season request eligibility
-      tags: [request]
-      parameters:
-        - in: path
-          name: tmdbId
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '200':
-          description: A null reason means the watch requirement is met.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [reason]
-                properties:
-                  reason:
-                    type: string
-                    nullable: true
   /request/{requestId}/source-ip:
     get:
       summary: Get the source IP recorded when a request was submitted
@@ -6832,7 +6811,6 @@ paths:
                 seasons:
                   type: array
                   minItems: 1
-                  maxItems: 1
                   items:
                     type: integer
                     minimum: 0

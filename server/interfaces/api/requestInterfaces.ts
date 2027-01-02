@@ -17,7 +17,7 @@ export type MediaRequestBody = {
   mediaType: MediaType;
   mediaId: number;
   tvdbId?: number;
-  seasons?: number[];
+  seasons?: number[] | 'all';
   is4k?: boolean;
   serverId?: number;
   profileId?: number;

@@ -41,12 +41,8 @@ const messages = defineMessages('components.RequestModal', {
   requestseasons4k:
     'Request {seasonCount} {seasonCount, plural, one {Season} other {Seasons}} in 4K',
   alreadyrequested: 'Already Requested',
-  selectOne: 'Select a season',
-  oneAtATime:
-    'Choose one season. Finish it in Plex before requesting another season of this show.',
-  checking: 'Checking Plex watch status…',
-  retry: 'Check again',
-  unavailable: 'Could not check Plex watch status. Try again.',
+  selectseason: 'Select Season(s)',
+  selectallseasons: 'Select all remaining seasons',
   season: 'Season',
   numberofepisodes: '# of Episodes',
   seasonnumber: 'Season {number}',
@@ -87,7 +83,7 @@ const TvRequestModal = ({
   const [requestOverrides, setRequestOverrides] =
     useState<RequestOverrides | null>(null);
   const [selectedSeasons, setSelectedSeasons] = useState<number[]>(
-    editingSeasons.length === 1 ? editingSeasons : []
+    editRequest ? editingSeasons : []
   );
   const intl = useIntl();
   const { user, hasPermission } = useUser();
@@ -104,35 +100,13 @@ const TvRequestModal = ({
       : null
   );
 
-  const ownRequest = (requestOverrides?.user?.id ?? user?.id) === user?.id;
-  const checkAccess = !!user && !editRequest && ownRequest;
-  const {
-    data: access,
-    error: accessError,
-    mutate: refreshAccess,
-    isValidating,
-  } = useSWR<{ reason: string | null }>(
-    checkAccess ? '/api/v1/request/season-access/' + tmdbId : null,
-    { shouldRetryOnError: false, dedupingInterval: 0 }
-  );
-  const blocked = checkAccess && (!access || !!accessError || !!access.reason);
-  const lockedMessage = accessError
-    ? intl.formatMessage(messages.unavailable)
-    : (access?.reason ?? intl.formatMessage(messages.checking));
-  const requestError = (error: unknown, fallback: string) =>
-    axios.isAxiosError(error) &&
-    error.response?.status === 400 &&
-    typeof error.response.data?.message === 'string'
-      ? error.response.data.message
-      : fallback;
-
   const currentlyRemaining =
     (quota?.tv.remaining ?? 0) -
     selectedSeasons.length +
     (editRequest?.seasons ?? []).length;
 
-  const updateRequest = async (alsoApproveRequest = false, cancel = false) => {
-    if (!editRequest || (!cancel && selectedSeasons.length !== 1)) {
+  const updateRequest = async (alsoApproveRequest = false) => {
+    if (!editRequest) {
       return;
     }
 
@@ -142,7 +116,7 @@ const TvRequestModal = ({
     }
 
     try {
-      if (!cancel) {
+      if (selectedSeasons.length > 0) {
         const response = await axios.put(`/api/v1/request/${editRequest.id}`, {
           mediaType: 'tv',
           serverId: requestOverrides?.server,
@@ -151,7 +125,7 @@ const TvRequestModal = ({
           languageProfileId: requestOverrides?.language,
           userId: requestOverrides?.user?.id,
           tags: requestOverrides?.tags,
-          seasons: selectedSeasons,
+          seasons: selectedSeasons.sort((a, b) => a - b),
         });
 
         // 202: the edit left no seasons to request, so nothing was changed
@@ -174,7 +148,7 @@ const TvRequestModal = ({
 
       addToast(
         <span>
-          {!cancel
+          {selectedSeasons.length > 0
             ? intl.formatMessage(
                 alsoApproveRequest
                   ? messages.requestApproved
@@ -197,8 +171,8 @@ const TvRequestModal = ({
       if (onComplete) {
         onComplete(MediaStatus.PENDING);
       }
-    } catch (error) {
-      addToast(requestError(error, intl.formatMessage(messages.errorediting)), {
+    } catch {
+      addToast(<span>{intl.formatMessage(messages.errorediting)}</span>, {
         appearance: 'error',
         autoDismiss: true,
       });
@@ -210,7 +184,10 @@ const TvRequestModal = ({
   };
 
   const sendRequest = async () => {
-    if (blocked || selectedSeasons.length !== 1) {
+    if (
+      settings.currentSettings.partialRequestsEnabled &&
+      selectedSeasons.length === 0
+    ) {
       return;
     }
 
@@ -239,7 +216,11 @@ const TvRequestModal = ({
           mediaType: 'tv',
           is4k,
           ignoreQuota: requestOverrides?.ignoreQuota,
-          seasons: selectedSeasons,
+          seasons: settings.currentSettings.partialRequestsEnabled
+            ? selectedSeasons.sort((a, b) => a - b)
+            : getAllSeasons().filter(
+                (season) => !getAllRequestedSeasons().includes(season)
+              ),
           ...overrideParams,
         }
       );
@@ -265,9 +246,8 @@ const TvRequestModal = ({
           autoDismiss: true,
         });
       }
-    } catch (error) {
-      if (checkAccess) void refreshAccess();
-      addToast(requestError(error, intl.formatMessage(messages.requesterror)), {
+    } catch {
+      addToast(intl.formatMessage(messages.requesterror), {
         appearance: 'error',
         autoDismiss: true,
       });
@@ -322,14 +302,68 @@ const TvRequestModal = ({
   const isSelectedSeason = (seasonNumber: number): boolean =>
     selectedSeasons.includes(seasonNumber);
 
-  const outOfQuota =
-    !!quota?.tv.limit &&
-    !requestOverrides?.ignoreQuota &&
-    currentlyRemaining + selectedSeasons.length <= 0;
+  const toggleSeason = (seasonNumber: number): void => {
+    // If this season already has a pending request, don't allow it to be toggled
+    if (getAllRequestedSeasons().includes(seasonNumber)) {
+      return;
+    }
+
+    // If there are no more remaining requests available, block toggle
+    if (
+      !requestOverrides?.ignoreQuota &&
+      quota?.tv.limit &&
+      currentlyRemaining <= 0 &&
+      !isSelectedSeason(seasonNumber)
+    ) {
+      return;
+    }
+
+    if (selectedSeasons.includes(seasonNumber)) {
+      setSelectedSeasons((seasons) =>
+        seasons.filter((sn) => sn !== seasonNumber)
+      );
+    } else {
+      setSelectedSeasons((seasons) => [...seasons, seasonNumber]);
+    }
+  };
 
   const unrequestedSeasons = getAllSeasons().filter(
     (season) => !getAllRequestedSeasons().includes(season)
   );
+
+  const toggleAllSeasons = (): void => {
+    if (isAllSeasons()) {
+      setSelectedSeasons([]);
+      return;
+    }
+    if (
+      !requestOverrides?.ignoreQuota &&
+      quota?.tv.limit &&
+      currentlyRemaining + selectedSeasons.length < unrequestedSeasons.length
+    ) {
+      return;
+    }
+
+    if (data && unrequestedSeasons.length) {
+      const seasonCount = unrequestedSeasons.filter(
+        (season) => season !== 0
+      ).length;
+
+      if (
+        seasonCount >= 4 &&
+        !window.confirm(
+          `Request all ${seasonCount} available seasons of ${data.name}? This can be a large download.`
+        )
+      ) {
+        return;
+      }
+
+      setSelectedSeasons(unrequestedSeasons);
+    }
+  };
+
+  const isAllSeasons = (): boolean =>
+    unrequestedSeasons.length > 0 && unrequestedSeasons.every(isSelectedSeason);
 
   const getSeasonRequest = (
     seasonNumber: number
@@ -405,34 +439,48 @@ const TvRequestModal = ({
       subTitle={data?.name}
       okText={
         editRequest
-          ? intl.formatMessage(
-              hasPermission(Permission.MANAGE_REQUESTS)
-                ? messages.approve
-                : messages.edit
-            )
+          ? selectedSeasons.length === 0
+            ? intl.formatMessage(messages.cancel)
+            : hasPermission(Permission.MANAGE_REQUESTS)
+              ? intl.formatMessage(messages.approve)
+              : intl.formatMessage(messages.edit)
           : unrequestedSeasons.length === 0
             ? intl.formatMessage(messages.alreadyrequested)
-            : selectedSeasons.length === 0
-              ? intl.formatMessage(messages.selectOne)
-              : intl.formatMessage(
-                  is4k ? messages.requestseasons4k : messages.requestseasons,
-                  { seasonCount: 1 }
+            : !settings.currentSettings.partialRequestsEnabled
+              ? intl.formatMessage(
+                  is4k ? globalMessages.request4k : globalMessages.request
                 )
+              : selectedSeasons.length === 0
+                ? intl.formatMessage(messages.selectseason)
+                : intl.formatMessage(
+                    is4k ? messages.requestseasons4k : messages.requestseasons,
+                    {
+                      seasonCount: selectedSeasons.length,
+                    }
+                  )
       }
       okDisabled={
-        blocked ||
-        outOfQuota ||
-        selectedSeasons.length !== 1 ||
-        (!editRequest && !unrequestedSeasons.includes(selectedSeasons[0]))
+        editRequest
+          ? false
+          : !settings.currentSettings.partialRequestsEnabled &&
+              quota?.tv.limit &&
+              unrequestedSeasons.length > quota.tv.limit &&
+              !requestOverrides?.ignoreQuota
+            ? true
+            : unrequestedSeasons.length === 0 ||
+              (settings.currentSettings.partialRequestsEnabled &&
+                selectedSeasons.length === 0)
       }
       okButtonType={
-        editRequest && hasPermission(Permission.MANAGE_REQUESTS)
-          ? 'success'
+        editRequest
+          ? settings.currentSettings.partialRequestsEnabled &&
+            selectedSeasons.length === 0
+            ? 'danger'
+            : hasPermission(Permission.MANAGE_REQUESTS)
+              ? 'success'
+              : 'primary'
           : 'primary'
       }
-      onSecondary={editRequest ? () => updateRequest(false, true) : undefined}
-      secondaryButtonType="danger"
-      secondaryText={intl.formatMessage(messages.cancel)}
       cancelText={
         editRequest
           ? intl.formatMessage(globalMessages.close)
@@ -457,8 +505,11 @@ const TvRequestModal = ({
         ],
         { type: 'or' }
       ) &&
-        !blocked &&
-        !outOfQuota &&
+        !(
+          quota?.tv.limit &&
+          !settings.currentSettings.partialRequestsEnabled &&
+          unrequestedSeasons.length > (quota?.tv.remaining ?? 0)
+        ) &&
         getAllRequestedSeasons().length < getAllSeasons().length &&
         !editRequest && (
           <div className="mt-6">
@@ -472,37 +523,73 @@ const TvRequestModal = ({
         <QuotaDisplay
           mediaType="tv"
           quota={quota?.tv}
-          remaining={currentlyRemaining}
+          remaining={
+            !settings.currentSettings.partialRequestsEnabled &&
+            unrequestedSeasons.length > (quota?.tv.remaining ?? 0)
+              ? 0
+              : currentlyRemaining
+          }
           userOverride={
             requestOverrides?.user && requestOverrides.user.id !== user?.id
               ? requestOverrides?.user?.id
               : undefined
           }
+          overLimit={
+            !settings.currentSettings.partialRequestsEnabled &&
+            unrequestedSeasons.length > (quota?.tv.remaining ?? 0)
+              ? unrequestedSeasons.length
+              : undefined
+          }
         />
       )}
-      <div className="my-3 text-sm" role="status">
-        {blocked ? lockedMessage : intl.formatMessage(messages.oneAtATime)}
-        {blocked && (accessError || access?.reason) && (
-          <button
-            type="button"
-            disabled={isValidating}
-            className="ml-2 text-indigo-300 underline disabled:opacity-50"
-            onClick={() => void refreshAccess()}
-          >
-            {intl.formatMessage(messages.retry)}
-          </button>
-        )}
-      </div>
       <div className="flex flex-col">
         <div className="-mx-4 sm:mx-0">
           <div className="inline-block min-w-full py-2 align-middle">
             <div className="overflow-hidden border border-gray-700 shadow backdrop-blur sm:rounded-lg">
-              <table className="w-full">
+              <table className="min-w-full">
                 <thead>
                   <tr>
-                    <th className="w-10 bg-gray-700/80 px-2 py-3 sm:px-4">
-                      <span className="sr-only">
-                        {intl.formatMessage(messages.selectOne)}
+                    <th
+                      className={`w-14 bg-gray-700/80 px-2 py-3 sm:px-4 ${
+                        !settings.currentSettings.partialRequestsEnabled &&
+                        'hidden'
+                      }`}
+                    >
+                      <span
+                        role="checkbox"
+                        tabIndex={0}
+                        aria-label={intl.formatMessage(
+                          messages.selectallseasons
+                        )}
+                        aria-checked={isAllSeasons()}
+                        onClick={() => toggleAllSeasons()}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleAllSeasons();
+                          }
+                        }}
+                        className={`relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer items-center justify-center pt-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${
+                          !requestOverrides?.ignoreQuota &&
+                          quota?.tv.limit &&
+                          currentlyRemaining + selectedSeasons.length <
+                            unrequestedSeasons.length
+                            ? 'opacity-50'
+                            : ''
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`${
+                            isAllSeasons() ? 'bg-indigo-500' : 'bg-gray-800'
+                          } absolute mx-auto h-4 w-9 rounded-full transition-colors duration-200 ease-in-out`}
+                        />
+                        <span
+                          aria-hidden="true"
+                          className={`${
+                            isAllSeasons() ? 'translate-x-5' : 'translate-x-0'
+                          } absolute left-0 inline-block h-5 w-5 rounded-full border border-gray-200 bg-white shadow transition-transform duration-200 ease-in-out group-focus:border-blue-300 group-focus:ring`}
+                        />
                       </span>
                     </th>
                     <th className="bg-gray-700/80 px-1 py-3 text-left text-xs font-medium uppercase leading-4 tracking-wider text-gray-200 md:px-6">
@@ -538,10 +625,15 @@ const TvRequestModal = ({
                       );
                       return (
                         <tr key={`season-${season.id}`}>
-                          <td className="px-2 py-3 text-center sm:px-4">
-                            <input
-                              type="radio"
-                              name="requested-season"
+                          <td
+                            className={`whitespace-nowrap px-2 py-4 text-sm font-medium leading-5 text-gray-100 sm:px-4 ${
+                              !settings.currentSettings
+                                .partialRequestsEnabled && 'hidden'
+                            }`}
+                          >
+                            <span
+                              role="checkbox"
+                              tabIndex={0}
                               aria-label={
                                 season.seasonNumber === 0
                                   ? intl.formatMessage(globalMessages.specials)
@@ -549,20 +641,60 @@ const TvRequestModal = ({
                                       number: season.seasonNumber,
                                     })
                               }
-                              className="h-5 w-5 cursor-pointer accent-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
-                              checked={isSelectedSeason(season.seasonNumber)}
-                              disabled={
-                                blocked ||
-                                outOfQuota ||
-                                (!editingSeasons.includes(
-                                  season.seasonNumber
-                                ) &&
-                                  (!!mediaSeason || !!seasonRequest))
+                              aria-checked={
+                                !!mediaSeason ||
+                                (!!seasonRequest &&
+                                  !editingSeasons.includes(
+                                    season.seasonNumber
+                                  )) ||
+                                isSelectedSeason(season.seasonNumber)
                               }
-                              onChange={() =>
-                                setSelectedSeasons([season.seasonNumber])
-                              }
-                            />
+                              onClick={() => toggleSeason(season.seasonNumber)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  toggleSeason(season.seasonNumber);
+                                }
+                              }}
+                              className={`relative inline-flex h-5 w-10 flex-shrink-0 cursor-pointer items-center justify-center pt-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-300 ${
+                                mediaSeason ||
+                                (!requestOverrides?.ignoreQuota &&
+                                  quota?.tv.limit &&
+                                  currentlyRemaining <= 0 &&
+                                  !isSelectedSeason(season.seasonNumber)) ||
+                                (!!seasonRequest &&
+                                  !editingSeasons.includes(season.seasonNumber))
+                                  ? 'opacity-50'
+                                  : ''
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className={`${
+                                  !!mediaSeason ||
+                                  (!!seasonRequest &&
+                                    !editingSeasons.includes(
+                                      season.seasonNumber
+                                    )) ||
+                                  isSelectedSeason(season.seasonNumber)
+                                    ? 'bg-indigo-500'
+                                    : 'bg-gray-700'
+                                } absolute mx-auto h-4 w-9 rounded-full transition-colors duration-200 ease-in-out`}
+                              />
+                              <span
+                                aria-hidden="true"
+                                className={`${
+                                  !!mediaSeason ||
+                                  (!!seasonRequest &&
+                                    !editingSeasons.includes(
+                                      season.seasonNumber
+                                    )) ||
+                                  isSelectedSeason(season.seasonNumber)
+                                    ? 'translate-x-5'
+                                    : 'translate-x-0'
+                                } absolute left-0 inline-block h-5 w-5 rounded-full border border-gray-200 bg-white shadow transition-transform duration-200 ease-in-out group-focus:border-blue-300 group-focus:ring`}
+                              />
+                            </span>
                           </td>
                           <td className="whitespace-nowrap px-1 py-4 text-sm font-medium leading-5 text-gray-100 md:px-6">
                             {season.seasonNumber === 0
@@ -574,7 +706,7 @@ const TvRequestModal = ({
                           <td className="whitespace-nowrap px-1 py-4 text-sm leading-5 text-gray-200 md:px-6">
                             {season.episodeCount}
                           </td>
-                          <td className="py-4 pr-2 text-sm leading-5 text-gray-200 md:px-6">
+                          <td className="whitespace-nowrap py-4 pr-2 text-sm leading-5 text-gray-200 md:px-6">
                             {!seasonRequest && !mediaSeason && (
                               <Badge>
                                 {intl.formatMessage(

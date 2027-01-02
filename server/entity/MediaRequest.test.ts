@@ -152,8 +152,8 @@ describe('MediaRequest.request', () => {
 
     const results = await Promise.allSettled(
       [
-        [requester, [2]],
-        [otherRequester, [2]],
+        [requester, [1, 2]],
+        [otherRequester, [2, 3]],
       ].map(([user, seasons]) =>
         MediaRequest.request(
           {
@@ -167,12 +167,12 @@ describe('MediaRequest.request', () => {
       )
     );
 
-    assert.strictEqual(rejections(results).length, 1);
+    assert.strictEqual(rejections(results).length, 0);
     assert.strictEqual(
       await seasonRequestRepository.count({ where: { seasonNumber: 2 } }),
       1
     );
-    assert.strictEqual(await seasonRequestRepository.count(), 1);
+    assert.strictEqual(await seasonRequestRepository.count(), 3);
   });
 
   it('creates one media row for concurrent 4k and non-4k requests', async () => {

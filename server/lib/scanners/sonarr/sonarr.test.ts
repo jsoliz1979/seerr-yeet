@@ -12,14 +12,11 @@ import {
 } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
-import MediaRequest, {
-  NoSeasonsAvailableError,
-} from '@server/entity/MediaRequest';
+import MediaRequest from '@server/entity/MediaRequest';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import { User } from '@server/entity/User';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
-import { SeasonPolicyError } from '@server/lib/seasonPolicy';
 import type { SonarrSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
 import { setupTestDb } from '@server/test/db';
@@ -258,33 +255,20 @@ async function seedShowRequest(
   );
 }
 
-async function assertSeasonFreedForOtherViewers(tmdbId: number) {
-  const users = getRepository(User);
-  const owner = await users.findOneOrFail({ where: { id: 1 } });
-  const other = await users.findOneOrFail({
-    where: { email: 'demo@seerr.dev' },
-  });
-  getSettings().sonarr = [];
-  const requestSeason = (user: User, season: number) =>
-    MediaRequest.request(
-      {
-        mediaId: tmdbId,
-        mediaType: MediaType.TV,
-        seasons: [season],
-        is4k: false,
-      },
-      user
-    );
+async function requestSeasons(
+  tmdbId: number,
+  seasons: number[]
+): Promise<number[]> {
+  const user = await getRepository(User).findOneOrFail({ where: { id: 1 } });
 
-  // The original requester is still waiting for season 1. Only season 2
-  // should be free for someone else after the scanner removes it.
-  await assert.rejects(requestSeason(owner, 2), SeasonPolicyError);
-  await assert.rejects(requestSeason(other, 1), NoSeasonsAvailableError);
-  const request = await requestSeason(other, 2);
-  assert.deepStrictEqual(
-    request.seasons.map((s) => s.seasonNumber),
-    [2]
+  getSettings().sonarr = [];
+
+  const request = await MediaRequest.request(
+    { mediaId: tmdbId, mediaType: MediaType.TV, seasons, is4k: false },
+    user
   );
+
+  return request.seasons.map((season) => season.seasonNumber);
 }
 
 function configureSonarr(overrides: Partial<SonarrSettings>[] = [{}]): void {
@@ -1361,7 +1345,7 @@ describe('Sonarr Scanner', () => {
       });
 
       assert.strictEqual(updated.status, MediaRequestStatus.APPROVED);
-      await assertSeasonFreedForOtherViewers(2200);
+      assert.deepStrictEqual(await requestSeasons(2200, [1, 2]), [2]);
     });
 
     it('frees a season Sonarr no longer carries while the rest of the request downloads', async () => {
@@ -1396,7 +1380,7 @@ describe('Sonarr Scanner', () => {
         MediaStatus.UNKNOWN
       );
       assert.strictEqual(updated.status, MediaRequestStatus.APPROVED);
-      await assertSeasonFreedForOtherViewers(2210);
+      assert.deepStrictEqual(await requestSeasons(2210, [1, 2]), [2]);
     });
 
     it('declines a request whose every season was abandoned while another season stays available', async () => {

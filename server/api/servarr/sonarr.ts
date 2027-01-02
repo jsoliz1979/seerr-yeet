@@ -209,8 +209,8 @@ class SonarrAPI extends ServarrBase<{
   }
 
   public async addSeries(options: AddSeriesOptions): Promise<SonarrSeries> {
-    if (options.seasons.length !== 1)
-      throw new Error('Expected one Sonarr season.');
+    if (!options.seasons.length)
+      throw new Error('At least one Sonarr season is required.');
     try {
       const series = await this.getSeriesByTvdbId(options.tvdbid);
 
@@ -269,20 +269,22 @@ class SonarrAPI extends ServarrBase<{
           if (options.searchNow) {
             // Monitoring already succeeded. Keep the request active even if
             // Sonarr cannot run the optional immediate search.
-            try {
-              await this.runCommand('SeasonSearch', {
-                seriesId: newSeriesResponse.data.id,
-                seasonNumber: options.seasons[0],
-              });
-            } catch {
-              logger.warn(
-                'Season is monitored but the immediate search failed.',
-                {
-                  label: 'Sonarr',
+            for (const seasonNumber of new Set(options.seasons)) {
+              try {
+                await this.runCommand('SeasonSearch', {
                   seriesId: newSeriesResponse.data.id,
-                  seasonNumber: options.seasons[0],
-                }
-              );
+                  seasonNumber,
+                });
+              } catch {
+                logger.warn(
+                  'Season is monitored but the immediate search failed.',
+                  {
+                    label: 'Sonarr',
+                    seriesId: newSeriesResponse.data.id,
+                    seasonNumber,
+                  }
+                );
+              }
             }
           }
 

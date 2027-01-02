@@ -9,12 +9,6 @@ import type { MediaRequestBody } from '@server/interfaces/api/requestInterfaces'
 import notificationManager, { Notification } from '@server/lib/notifications';
 import overrideRules from '@server/lib/overrideRules';
 import { Permission } from '@server/lib/permissions';
-import {
-  SeasonPolicyError,
-  checkSeasonRequest,
-  isSingleSeason,
-  singleSeasonMessage,
-} from '@server/lib/seasonPolicy';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { DbAwareColumn, resolveDbType } from '@server/utils/DbColumnHelper';
@@ -145,13 +139,6 @@ export class MediaRequest {
       );
     }
 
-    if (
-      requestBody.mediaType === MediaType.TV &&
-      !isSingleSeason(requestBody.seasons)
-    ) {
-      throw new SeasonPolicyError(singleSeasonMessage);
-    }
-
     const quotas = await requestUser.getQuota();
 
     const canBypassQuota = user.hasPermission(Permission.MANAGE_REQUESTS);
@@ -259,8 +246,8 @@ export class MediaRequest {
         );
       }
 
-      // If an existing auto-request for this media exists from the same user,
-      // don't allow a new one.
+      // An earlier watchlist request might cover only part of a show.
+      // Allow manual additions and filter covered seasons below.
       const statusKey = requestBody.is4k ? 'status4k' : 'status';
       if (
         existing.find(
@@ -402,14 +389,21 @@ export class MediaRequest {
       const tmdbMediaShow = tmdbMedia as Awaited<
         ReturnType<typeof tmdb.getTvShow>
       >;
-      const requestedSeasons = requestBody.seasons as number[];
-      await checkSeasonRequest(
-        media,
-        requestUser.id,
-        requestedSeasons,
-        undefined,
-        tmdbMediaShow
-      );
+      const requestedSeasons =
+        requestBody.seasons === 'all'
+          ? tmdbMediaShow.seasons
+              .filter(
+                (season) => season.season_number > 0 && season.episode_count > 0
+              )
+              .map((season) => season.season_number)
+          : [...new Set(requestBody.seasons ?? [])].filter(
+              (sn) =>
+                (sn !== 0 || settings.main.enableSpecialEpisodes) &&
+                tmdbMediaShow.seasons.some(
+                  (season) =>
+                    season.season_number === sn && season.episode_count > 0
+                )
+            );
 
       let existingSeasons: number[] = [];
 

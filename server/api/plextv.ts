@@ -191,12 +191,11 @@ async function mapWithConcurrency<T, R>(
 class PlexTvAPI extends ExternalAPI {
   private authToken: string;
 
-  constructor(authToken: string, timeout?: number) {
+  constructor(authToken: string) {
     super(
       'https://plex.tv',
       {},
       {
-        timeout,
         headers: {
           'X-Plex-Token': authToken,
           'Content-Type': 'application/json',

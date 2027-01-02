@@ -79,10 +79,8 @@ Requested media will still appear in search results, however, so it is possible 
 
 This setting is **disabled** by default.
 
-## TV season requests
+## Allow Partial Series Requests
 
-Choose one season at a time. Start with any eligible season. Before requesting another season of the same show, finish every season you personally requested in Plex. Other viewers' requests and other shows do not count. The rule spans standard and 4K requests, including requests made on your behalf. A pending request can be edited or canceled. Declined and failed requests do not count.
+When enabled, users can select one or more seasons or select all remaining seasons. When disabled, requests cover all unavailable seasons. Seerr still checks permissions, quotas, existing requests and availability. Users do not need to finish watching earlier seasons in Plex.
 
-Seerr uses the request owner's linked Plex account and checks episode watch marks against the season's TMDB episode list. Missing episodes, missing Plex access, or an unavailable server keep the next season locked. Recheck after Plex updates. Once Seerr marks a previously fulfilled season as deleted in the requested quality, it no longer counts toward the watch requirement. Other seasons in the same request still count. A new request for the deleted season counts while it downloads. Manually marked episodes count as watched. Existing request history counts, including earlier multi-season requests. Administrators can reduce a pending bulk request to one season before approval.
-
-Plex Watchlist sync only attempts season 1. Request later seasons manually. New shows in Sonarr do not automatically monitor future seasons. Existing Sonarr monitoring is preserved.
+This setting is **enabled** by default.
