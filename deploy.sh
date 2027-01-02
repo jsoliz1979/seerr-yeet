@@ -58,7 +58,10 @@ esac
 
 revision=$(git rev-parse HEAD)
 candidate="seerr-yeet:candidate-$revision"
-DOCKER_BUILDKIT=1 docker build --build-arg "COMMIT_TAG=$revision" -t "$candidate" .
+# Both parallel installs and compilation share the same two CPUs on Jer-VM.
+DOCKER_BUILDKIT=1 docker build \
+  --build-arg SEERR_BUILD_CPUS=0,1 \
+  --build-arg "COMMIT_TAG=$revision" -t "$candidate" .
 
 if [[ $mode == --deploy && $(docker inspect -f '{{.State.Status}}' "$production") == running ]]; then
   compose stop "$service"
