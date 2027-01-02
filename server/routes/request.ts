@@ -15,6 +15,7 @@ import {
   QuotaRestrictedError,
   RequestPermissionError,
 } from '@server/entity/MediaRequest';
+import RequestSource from '@server/entity/RequestSource';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import { User } from '@server/entity/User';
 import type {
@@ -22,6 +23,7 @@ import type {
   RequestResultsResponse,
 } from '@server/interfaces/api/requestInterfaces';
 import { Permission } from '@server/lib/permissions';
+import { resolveRequestSource } from '@server/lib/requestSource';
 import {
   SeasonPolicyError,
   checkSeasonRequest,
@@ -343,6 +345,33 @@ requestRoutes.post<never, MediaRequest, MediaRequestBody>(
       }
       const request = await MediaRequest.request(req.body, req.user);
 
+      // Only record a successful, newly submitted HTTP request. Edits,
+      // retries and background watchlist imports must never replace its IP.
+      try {
+        const source = resolveRequestSource(
+          req.socket.remoteAddress,
+          req.get('x-forwarded-for')
+        );
+        // Query logging can copy bound parameters into persistent logs.
+        if (
+          source &&
+          !request.isAutoRequest &&
+          process.env.DB_LOG_QUERIES?.toLowerCase() !== 'true'
+        ) {
+          await getRepository(RequestSource).insert({
+            requestId: request.id,
+            ...source,
+          });
+        }
+      } catch {
+        // Request creation is already committed. Don't cause a retry or
+        // include database errors containing the address in normal logs.
+        logger.warn('Could not record the request source.', {
+          label: 'API',
+          requestId: request.id,
+        });
+      }
+
       return res.status(201).json(request);
     } catch (error) {
       if (!(error instanceof Error)) {
@@ -464,6 +493,32 @@ requestRoutes.get('/count', async (_req, res, next) => {
     next({ status: 500, message: 'Unable to retrieve request counts.' });
   }
 });
+
+requestRoutes.get(
+  '/:requestId/source-ip',
+  isAuthenticated(Permission.ADMIN),
+  async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const id = Number(req.params.requestId);
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2147483647) {
+      return res.status(400).json({ message: 'Invalid request ID.' });
+    }
+    try {
+      const source = await getRepository(RequestSource).findOne({
+        where: { requestId: id },
+        select: { requestId: true, address: true, forwarded: true },
+      });
+      return res.json({
+        address: source?.address ?? null,
+        forwarded: source?.forwarded ?? null,
+      });
+    } catch {
+      return res
+        .status(500)
+        .json({ message: 'Could not read request source.' });
+    }
+  }
+);
 
 requestRoutes.get('/:requestId', async (req, res, next) => {
   const requestRepository = getRepository(MediaRequest);

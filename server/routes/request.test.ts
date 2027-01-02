@@ -19,6 +19,7 @@ import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import OverrideRule from '@server/entity/OverrideRule';
+import RequestSource from '@server/entity/RequestSource';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import { User } from '@server/entity/User';
@@ -1147,6 +1148,131 @@ describe('PUT /request/:requestId (advanced options)', () => {
     });
 
     assert.strictEqual(res.status, 403);
+  });
+});
+
+describe('request IP privacy', () => {
+  beforeEach((t) => {
+    assert.ok('after' in t);
+    const { radarr, sonarr } = getSettings();
+    const prior = process.env.SEERR_REQUEST_PROXY_IPS;
+    const priorLog = process.env.DB_LOG_QUERIES;
+    delete process.env.DB_LOG_QUERIES;
+    delete process.env.SEERR_REQUEST_PROXY_IPS;
+    t.after(() => {
+      getSettings().radarr = radarr;
+      getSettings().sonarr = sonarr;
+      if (prior === undefined) delete process.env.SEERR_REQUEST_PROXY_IPS;
+      else process.env.SEERR_REQUEST_PROXY_IPS = prior;
+      if (priorLog === undefined) delete process.env.DB_LOG_QUERIES;
+      else process.env.DB_LOG_QUERIES = priorLog;
+    });
+  });
+
+  it('serves the observed connection IP only to admins and removes it with the request', async () => {
+    configureRadarr([{ id: 0, isDefault: true, is4k: false }]);
+    getSettings().sonarr = [];
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    const posted = await agent
+      .post('/request')
+      .set('X-Forwarded-For', '192.0.2.8')
+      .set('X-Real-IP', '192.0.2.9')
+      .send({ mediaType: MediaType.MOVIE, mediaId: 88011 })
+      .expect(201);
+    const id = posted.body.id;
+    const path = `/request/${id}/source-ip`;
+    await request(app).get(path).expect(403);
+    await agent.get(path).expect(403);
+    await getRepository(User).update(
+      { email: 'demo@seerr.dev' },
+      { permissions: Permission.MANAGE_REQUESTS | Permission.REQUEST_VIEW }
+    );
+    await agent.get(path).expect(403);
+    const info = await admin.get(path).expect(200);
+    assert.deepEqual(info.body, { address: '127.0.0.1', forwarded: false });
+    assert.equal(info.headers['cache-control'], 'private, no-store');
+    const detail = await agent.get(`/request/${id}`).expect(200);
+    const list = await admin.get('/request').expect(200);
+    for (const record of [posted, detail, list]) {
+      assert.doesNotMatch(
+        record.text,
+        /127\.0\.0\.1|192\.0\.2\.[89]|"sourceIp"|"forwarded"/
+      );
+    }
+    const repo = getRepository(RequestSource);
+    assert.equal(
+      (await repo.findOneByOrFail({ requestId: id })).address,
+      undefined
+    );
+    await admin.delete(`/request/${id}`).expect(204);
+    assert.equal(await repo.countBy({ requestId: id }), 0);
+  });
+
+  it('keeps earlier records empty, rejects invalid IDs, and preserves TV origin on a failed duplicate', async () => {
+    process.env.SEERR_REQUEST_PROXY_IPS = '127.0.0.1';
+    const old = await seedRequest();
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    await admin
+      .get(`/request/${old.id}/source-ip`)
+      .expect(200, { address: null, forwarded: null });
+    await admin.get('/request/wrong/source-ip').expect(400);
+    configureSonarr([{ id: 0, isDefault: true, is4k: false }]);
+    getSettings().radarr = [];
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const payload = { mediaType: MediaType.TV, mediaId: 88003, seasons: [1] };
+    const tv = await agent
+      .post('/request')
+      .set('X-Forwarded-For', '192.0.2.5, 2001:db8::3')
+      .send(payload)
+      .expect(201);
+    const path = `/request/${tv.body.id}/source-ip`;
+    const source = await admin.get(path).expect(200);
+    assert.deepEqual(source.body, { address: '2001:db8::3', forwarded: true });
+    // The single-season policy blocks a repeat before the generic duplicate check.
+    assert.equal((await agent.post('/request').send(payload)).status, 400);
+    await admin.get(path).expect(200, source.body);
+    assert.equal(await getRepository(RequestSource).count(), 1);
+  });
+
+  it('does not store addresses when SQL query logging is enabled', async () => {
+    process.env.DB_LOG_QUERIES = 'true';
+    configureRadarr([{ id: 0, isDefault: true, is4k: false }]);
+    getSettings().sonarr = [];
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    await agent
+      .post('/request')
+      .send({ mediaType: MediaType.MOVIE, mediaId: 88021 })
+      .expect(201);
+    assert.equal(await getRepository(RequestSource).count(), 0);
+  });
+
+  it('returns no address for background imports and does not allow a caller to set a source', async () => {
+    configureRadarr([{ id: 0, isDefault: true, is4k: false }]);
+    getSettings().sonarr = [];
+    const user = await getRepository(User).findOneByOrFail({
+      email: 'demo@seerr.dev',
+    });
+    const imported = await MediaRequest.request(
+      { mediaType: MediaType.MOVIE, mediaId: 88112 },
+      user,
+      { isAutoRequest: true }
+    );
+    const admin = await loginAs('admin@seerr.dev', 'test1234');
+    await admin
+      .get(`/request/${imported.id}/source-ip`)
+      .expect(200, { address: null, forwarded: null });
+    const posted = await admin
+      .post('/request')
+      .send({
+        mediaType: MediaType.MOVIE,
+        mediaId: 88113,
+        sourceIp: '192.0.2.12',
+      })
+      .expect(201);
+    await admin
+      .get(`/request/${posted.body.id}/source-ip`)
+      .expect(200, { address: '127.0.0.1', forwarded: false });
   });
 });
 

@@ -6641,6 +6641,9 @@ paths:
       description: |
         Creates a new request with the provided media ID and type. The `REQUEST` permission is required.
 
+        The server may record the submission IP for administrator review.
+        This address is never returned in the normal request response.
+
         If the user has the `ADMIN` or `AUTO_APPROVE` permissions, their request will be auomatically approved.
       tags:
         - request
@@ -6754,6 +6757,36 @@ paths:
                   reason:
                     type: string
                     nullable: true
+  /request/{requestId}/source-ip:
+    get:
+      summary: Get the source IP recorded when a request was submitted
+      description: Requires ADMIN. Missing records, including earlier requests and automatic imports, return null fields.
+      tags: [request]
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      responses:
+        '200':
+          description: Connection peer or client reported by a configured trusted proxy.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [address, forwarded]
+                properties:
+                  address:
+                    type: string
+                    nullable: true
+                  forwarded:
+                    type: boolean
+                    nullable: true
+        '403':
+          description: Administrator permission required.
   /request/{requestId}:
     get:
       summary: Get MediaRequest

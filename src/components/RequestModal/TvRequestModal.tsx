@@ -4,6 +4,7 @@ import Modal from '@app/components/Common/Modal';
 import type { RequestOverrides } from '@app/components/RequestModal/AdvancedRequester';
 import AdvancedRequester from '@app/components/RequestModal/AdvancedRequester';
 import QuotaDisplay from '@app/components/RequestModal/QuotaDisplay';
+import RequestSourceNotice from '@app/components/RequestModal/RequestSourceNotice';
 import SearchByNameModal from '@app/components/RequestModal/SearchByNameModal';
 import useSettings from '@app/hooks/useSettings';
 import useToasts from '@app/hooks/useToasts';
@@ -649,6 +650,7 @@ const TvRequestModal = ({
           }
         />
       )}
+      {!editRequest && <RequestSourceNotice />}
     </Modal>
   );
 };

@@ -5,6 +5,7 @@ import Modal from '@app/components/Common/Modal';
 import type { RequestOverrides } from '@app/components/RequestModal/AdvancedRequester';
 import AdvancedRequester from '@app/components/RequestModal/AdvancedRequester';
 import QuotaDisplay from '@app/components/RequestModal/QuotaDisplay';
+import RequestSourceNotice from '@app/components/RequestModal/RequestSourceNotice';
 import useToasts from '@app/hooks/useToasts';
 import { useUser } from '@app/hooks/useUser';
 import globalMessages from '@app/i18n/globalMessages';
@@ -529,6 +530,7 @@ const CollectionRequestModal = ({
           }}
         />
       )}
+      <RequestSourceNotice />
     </Modal>
   );
 };

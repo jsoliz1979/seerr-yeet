@@ -3,6 +3,7 @@ import Badge from '@app/components/Common/Badge';
 import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
+import RequestSource from '@app/components/RequestList/RequestItem/RequestSource';
 import RequestModal from '@app/components/RequestModal';
 import StatusBadge from '@app/components/StatusBadge';
 import useDeepLinks from '@app/hooks/useDeepLinks';
@@ -93,7 +94,7 @@ const RequestItemError = ({
   );
 
   return (
-    <div className="flex h-64 w-full flex-col justify-center rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-red-500 xl:h-28 xl:flex-row">
+    <div className="flex min-h-64 w-full flex-col justify-center rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-red-500 xl:min-h-28 xl:flex-row">
       <div className="flex w-full flex-col justify-between overflow-hidden sm:flex-row">
         <div className="flex w-full flex-col justify-center overflow-hidden pl-4 pr-4 sm:pr-0 xl:w-7/12 2xl:w-2/3">
           <div className="flex text-lg font-bold text-white xl:text-xl">
@@ -229,6 +230,12 @@ const RequestItemError = ({
                   </>
                 )}
               </div>
+              {hasPermission(Permission.ADMIN) && (
+                <RequestSource
+                  key={requestData.id}
+                  requestId={requestData.id}
+                />
+              )}
               {requestData.modifiedBy && (
                 <div className="card-field">
                   <span className="card-field-name">
@@ -435,7 +442,7 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
           setShowEditModal(false);
         }}
       />
-      <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-2 text-gray-400 shadow-md ring-1 ring-gray-700 xl:h-28 xl:flex-row">
+      <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-2 text-gray-400 shadow-md ring-1 ring-gray-700 xl:min-h-28 xl:flex-row">
         {title.backdropPath && (
           <div className="absolute inset-0 z-0 w-full bg-cover bg-center xl:w-2/3">
             <CachedImage
@@ -626,6 +633,9 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
                 </>
               )}
             </div>
+            {hasPermission(Permission.ADMIN) && (
+              <RequestSource key={requestData.id} requestId={requestData.id} />
+            )}
             {requestData.modifiedBy && (
               <div className="card-field">
                 <span className="card-field-name">
