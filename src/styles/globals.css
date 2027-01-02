@@ -586,3 +586,87 @@
 .ptr--box {
   margin-bottom: -13px !important;
 }
+
+/* Point, press, then hold the selected row. A manual replay runs once. */
+.plex-library-demo {
+  --plex-repeats: 2;
+}
+
+.plex-library-demo[data-playback='manual'] {
+  --plex-repeats: 1;
+}
+
+.plex-library-arrow {
+  --plex-travel: -150px;
+  animation: plex-point 2.45s ease-in-out var(--plex-repeats);
+}
+
+.plex-library-arrow-up {
+  --plex-travel: 200px;
+}
+
+.plex-library-selection {
+  animation: plex-select 2.45s ease-out var(--plex-repeats);
+}
+
+.plex-library-click {
+  animation: plex-click 2.45s ease-out var(--plex-repeats);
+}
+
+@keyframes plex-point {
+  0%,
+  12% {
+    transform: translate(62px, var(--plex-travel));
+  }
+  48% {
+    transform: none;
+  }
+  56% {
+    transform: scale(0.78);
+  }
+  65% {
+    transform: scale(1.07);
+  }
+  74%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes plex-select {
+  0%,
+  48% {
+    opacity: 0;
+  }
+  56% {
+    opacity: 1;
+    fill-opacity: 0.48;
+  }
+  75%,
+  100% {
+    opacity: 1;
+    fill-opacity: 0.22;
+  }
+}
+
+@keyframes plex-click {
+  0%,
+  54% {
+    opacity: 0;
+    transform: scale(0.12);
+  }
+  57% {
+    opacity: 1;
+  }
+  82%,
+  100% {
+    opacity: 0;
+    transform: scale(1.48);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plex-library-demo[data-playback='auto'] * {
+    animation: none;
+  }
+}
