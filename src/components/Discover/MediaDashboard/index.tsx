@@ -6,6 +6,7 @@ import useSettings from '@app/hooks/useSettings';
 import type { User } from '@app/hooks/useUser';
 import { Permission, useUser } from '@app/hooks/useUser';
 import { XMarkIcon } from '@heroicons/react/24/solid';
+import { MediaRequestStatus } from '@server/constants/media';
 import type { UserPushSubscription } from '@server/entity/UserPushSubscription';
 import type { RequestResultsResponse } from '@server/interfaces/api/requestInterfaces';
 import Link from 'next/link';
@@ -21,6 +22,33 @@ interface RequestCounts {
 }
 
 const NOTIFY_DISMISSED_KEY = 'xmage-notify-prompt-dismissed';
+
+/** A finished request stays on the home page this long, then drops off. */
+const RECENT_DAYS = 7;
+
+type HomeRequest = RequestResultsResponse['results'][number];
+
+/**
+ * In-progress requests always show. Finished ones (ready or declined) show
+ * only while they are news.
+ */
+const isWorthShowing = (request: HomeRequest) => {
+  if (isRemoved(request)) return false;
+
+  const finished =
+    getTimelineStep(request) === 3 ||
+    request.status === MediaRequestStatus.DECLINED;
+  if (!finished) return true;
+
+  const finishedAt =
+    (request.status !== MediaRequestStatus.DECLINED &&
+      request.media?.mediaAddedAt) ||
+    request.updatedAt;
+  return (
+    Date.now() - new Date(finishedAt).getTime() <
+    RECENT_DAYS * 24 * 60 * 60 * 1000
+  );
+};
 
 const linkClass =
   'font-medium text-gray-200 underline decoration-gray-600 underline-offset-4 hover:text-white';
@@ -44,7 +72,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
 
   const { data: requests } = useSWR<RequestResultsResponse>(
     user
-      ? `/api/v1/request?filter=all&take=12&sort=modified&skip=0&requestedBy=${user.id}`
+      ? `/api/v1/request?filter=all&take=20&sort=modified&skip=0&requestedBy=${user.id}`
       : null
   );
   const { data: pushSubscriptions } = useSWR<UserPushSubscription[]>(
@@ -66,7 +94,7 @@ const MediaDashboard = ({ user }: { user?: User }) => {
     requestCounts &&
     (requestCounts.pending > 0 || requestCounts.failed > 0);
   const shownRequests = (requests?.results ?? [])
-    .filter((request) => !isRemoved(request))
+    .filter(isWorthShowing)
     .slice(0, 4);
   const hasRequests = shownRequests.length > 0;
 
